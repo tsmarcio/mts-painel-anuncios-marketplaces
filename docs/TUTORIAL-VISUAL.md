@@ -1,203 +1,119 @@
-# Tutorial visual — Anúncios no painel, um produto por vez
+# Tutorial visual — Anúncios: Enviar, popup pequeno e tudo mastigado
 
-## Mercado Livre e OLX com botões separados, sem publicar em massa
+> Telas de **demonstração com dados fictícios**, identificadas na faixa
+> superior de cada imagem. Nenhum anúncio real foi publicado. As
+> marcações vermelhas numeradas acompanham os passos.
 
-**Para quem é:** quem cuida da loja e quer anunciar o mesmo produto no
-Mercado Livre e na OLX sem sair do painel, sem botão universal e sem
-furar o estoque.
+## Passo 1 — Abrir a guia e entender a frase
 
-> **Sobre as telas:** são telas de demonstração fiéis ao layout real,
-> com produtos e preços fictícios e marcações numeradas em vermelho.
-> Nenhum anúncio real foi publicado para este tutorial, e nenhuma tela
-> mostra senha, token ou dado de cliente. No painel de verdade, os
-> produtos são os seus.
+Na guia **📣 Anúncios**, a frase do topo resume: marque **uma
+caixinha** no produto e toque em **Enviar**; o painel prepara tudo
+mastigado e abre o site escolhido para você só colar, conferir e
+enviar lá. A confirmação final é no e-commerce.
 
-**A regra de ouro:** um produto por vez, um canal por vez. Em cada
-produto há dois botões — **Mercado Livre** e **OLX**. Você clica só no
-canal que quer, revisa no popup e confirma só nele.
+![Guia Anúncios no computador](imagens/01-guia-anuncios-desktop.png)
 
----
+1. Frase de como funciona. 2. Caixinhas dos e-commerces no produto.
+3. Botão **Enviar** daquele produto.
 
-## Passo 1 — Entrar na guia Anúncios
+## Passo 2 — Enviar abre o popup pequeno: marcar só uma caixinha
 
-No painel, toque em **📣 Anúncios**, a última guia. No computador as
-nove guias ficam numa linha; no celular, em três colunas.
+Todos os principais e-commerces aparecem em cada produto: Mercado
+Livre, OLX, Shopee, Amazon, Magalu, Americanas, Casas Bahia, TikTok
+Shop, Shein, Facebook, KaBuM, Carrefour e Enjoei. **Só uma fica
+marcada por vez**: marcar outra desmarca a anterior. É um local por
+vez, sem enviar para vários.
 
-![Guia Anúncios no computador com marcações numeradas](imagens/01-guia-anuncios-desktop.png)
+![Só uma caixinha por vez](imagens/07-uma-caixinha-por-vez.png)
 
-*Figura 1 — Guia Anúncios (demonstração). 1: estado da ligação com o
-Mercado Livre. 2: busca e filtros. 3: botão Mercado Livre do produto.
-4: botão OLX do mesmo produto.*
+1. Caixinha marcada. 2. Enviar abre só aquele e-commerce.
 
-O que você vê em cada produto: foto, nome, preço do site, estoque e a
-situação separada de cada canal — sem anúncio, rascunho, publicado,
-pausado, encerrado ou vendido. São 12 produtos por página; use a
-busca (2) e os filtros de canal e situação para achar rápido.
+## Passo 3 — Tocar em Enviar
 
-No topo (1) fica o estado da conta do Mercado Livre:
+Sem caixinha marcada, o Enviar pede para escolher um e-commerce.
+Com caixinha marcada, abre o popup **só daquele canal**, com as
+regras e taxas dele no topo.
 
-- **Ligação pendente**: ainda falta autorizar a conta uma única vez
-  (veja o Passo 2). A OLX já funciona mesmo assim.
-- **Conta ligada**: pode publicar, atualizar, pausar e encerrar pelo
-  painel.
-- **Falta configuração no servidor**: as variáveis da aplicação ainda
-  não foram cadastradas; a tela diz isso com todas as letras e nada
-  aparece como conectado sem estar.
+## Passo 4 — Conferir o mastigado
 
-## Passo 2 — Ligar a conta do Mercado Livre (uma vez só)
+No popup: fotos do produto com **Baixar foto**, título pronto no
+limite do canal, descrição pronta, **preço daquele canal** editável
+(já pensando em taxa e frete), categoria, condição, marca, modelo e
+especificações quando existirem. Estoque zerado e produto digital
+são bloqueados com explicação simples.
 
-1. Na guia Anúncios, clique em **Ligar conta do Mercado Livre**.
-2. Você vai para a página oficial do Mercado Livre. Entre com a conta
-   vendedora e autorize.
-3. Você volta sozinho para o painel, já na guia Anúncios, com a conta
-   ligada. Nenhuma senha passa pelo painel.
+![Popup mastigado no computador](imagens/02-popup-mastigado-desktop.png)
 
-Se o botão disser que falta configuração, é porque a aplicação do
-Mercado Livre ainda não foi cadastrada no servidor — esse cadastro é
-feito uma única vez por quem cuida do site, seguindo o guia de
-instalação. Enquanto isso, deixe os rascunhos prontos e use a OLX.
+1. Fotos baixáveis. 2. Título/descrição/preço conferidos.
+3. Copiar tudo mastigado. 4. Abrir o e-commerce para anunciar.
+5. Área secundária para depois de anunciar.
 
-## Passo 3 — Anunciar no Mercado Livre
+## Passo 5 — Copiar tudo e abrir o site
 
-Clique no botão **Mercado Livre** do produto (Figura 1, marcação 3).
-Abre o popup só daquele produto, só daquele canal:
+Toque em **📋 Copiar tudo mastigado** (ou copiar só título/descrição)
+e em **Abrir [e-commerce] para anunciar**. No site oficial, escolha a
+categoria, cole, suba as fotos, confira preço/envio e envie lá.
+Essa é a confirmação final — o painel não publica sozinho sem
+ligação da conta, e a tela diz isso.
 
-![Popup Mercado Livre no computador com marcações numeradas](imagens/02-popup-mercado-livre-desktop.png)
+![Copiar tudo e abrir o site](imagens/08-copiar-tudo-e-abrir.png)
 
-*Figura 2 — Popup do Mercado Livre (demonstração). 1: título e
-descrição. 2: preço do canal e categoria. 3: marca, modelo, código de
-barras, envio, peso e medidas. 4: botão final.*
+## Passo 6 — Guardar o link depois de anunciar
 
-Confira, nesta ordem:
+Volte ao popup e abra **📌 Depois de anunciar**: cole o link/código
+do anúncio, a data de expiração se souber, e toque em **Guardar como
+publicado**. Também dá para guardar rascunho, pausado ou encerrado.
 
-1. **Título** (até 60 letras) e **descrição**: estado do produto,
-   especificações e o que acompanha. O painel já traz o texto do
-   cadastro; ajuste para o canal.
-2. **Preço neste canal**: pode ser maior que o do site, para cobrir a
-   taxa e o frete do Mercado Livre. É esse preço que vale lá.
-3. **Categoria**: o painel sugere a partir do título; clique na
-   sugestão certa. Se a categoria pedir campos extras, eles aparecem
-   no popup — preencha os obrigatórios.
-4. **Condição** (novo/usado), **marca**, **modelo** e **código de
-   barras** — ou marque que o produto não tem código.
-5. **Envio**, frete grátis se quiser, e **peso e medidas da
-   embalagem** (caixa fechada, não só o produto).
-6. Clique em **Publicar no Mercado Livre** (4).
+![Depois de anunciar](imagens/04-vendido-baixa-pedido-aviso.png)
 
-Se faltar algo, o painel lista o que corrigir em linguagem simples e
-não publica pela metade. Se ainda não quer publicar, **Guardar
-rascunho** salva tudo para continuar depois.
+1. Guardar como publicado. 2. Marcar vendido e baixar estoque.
 
-Depois de publicado, o mesmo popup serve para **atualizar** preço e
-texto, **pausar**, **reativar** e **encerrar** — sempre só aquele
-anúncio. Já tem anúncio desse produto no Mercado Livre? Use
-**Vincular anúncio existente** no popup e escolha o anúncio da lista:
-o painel liga os dois sem duplicar.
+## Passo 7 — Vendeu? Marcar vendido
 
-## Passo 4 — Anunciar na OLX (fluxo assistido)
+Na mesma área, informe a quantidade e toque em **Marcar vendido e
+baixar estoque**. Baixa **uma única vez** (clique duplo não baixa de
+novo), entra em **Pedidos** com a origem do canal e gera **aviso**
+para pausar/encerrar nos outros canais se zerar.
 
-Para informática, a OLX não oferece publicação automática oficial —
-então o painel prepara tudo e você publica em poucos cliques, sem
-automação escondida. Clique no botão **OLX** do produto (Figura 1,
-marcação 4):
+## Passo 8 — Direto, quando a conta estiver ligada
 
-![Popup OLX assistido no computador com marcações numeradas](imagens/03-popup-olx-desktop.png)
-
-*Figura 3 — Popup da OLX (demonstração). 1: copiar título e descrição.
-2: abrir a OLX oficial. 3: colar o link publicado. 4: guardar como
-publicado.*
-
-1. Confira título, descrição e **preço na OLX** (também separado do
-   site).
-2. Clique em **Copiar título** e **Copiar descrição** (1) — ou copie
-   um de cada vez durante o preenchimento.
-3. Clique em **Abrir a OLX para anunciar** (2). Na OLX: escolha a
-   categoria, cole título e descrição, envie as fotos, informe preço
-   e CEP e envie o anúncio.
-4. Volte ao popup, cole o **link do anúncio publicado** (3) e, se
-   quiser, a data em que ele expira.
-5. Clique em **Guardar como publicado** (4).
-
-Pronto: o card do produto passa a mostrar a situação da OLX com link.
-Pausou ou encerrou na OLX? Abra o mesmo popup e marque **pausado** ou
-**encerrado** para o painel continuar dizendo a verdade.
-
-## Passo 5 — Conferir a situação
-
-Volte à lista da guia Anúncios: cada card mostra Mercado Livre e OLX
-lado a lado, com link e, se algo falhou, o erro daquele canal em
-vermelho. Use os filtros para ver, por exemplo, só o que está
-publicado na OLX ou só o que está sem anúncio no Mercado Livre.
-
-## Passo 6 — Vendeu: baixa, pedido e aviso
-
-**Vendeu no Mercado Livre?** Não precisa baixar nada na mão: a venda
-aprovada entra sozinha em **Pedidos** como Mercado Livre, baixa o
-estoque uma vez e gera aviso na guia **Avisos**. Cancelamento devolve
-o estoque uma vez.
-
-**Vendeu na OLX?** Abra o popup OLX do produto e marque a venda:
-
-![Tela de vendido com baixa de estoque, pedido e aviso, marcações numeradas](imagens/04-vendido-baixa-pedido-aviso.png)
-
-*Figura 4 — Marcar vendido (demonstração). 1: quantidade vendida. 2:
-confirmar a baixa. 3: resultado e alerta dos outros canais. 4: onde
-conferir.*
-
-1. Informe a **quantidade vendida** (1) e, se quiser, o nome do
-   cliente.
-2. Clique em **Marcar vendido e baixar estoque** (2) e confirme.
-3. O estoque baixa **uma única vez**, o pedido entra em **Pedidos**
-   com origem OLX e um aviso é gerado (3 e 4). Clique repetido com a
-   mesma venda não baixa de novo.
-4. Se o estoque zerou, o painel avisa: **pause ou encerre o mesmo
-   produto nos outros canais** para não vender o que acabou. No
-   Mercado Livre, estoque zerado pausa o anúncio sozinho quando a
-   conta está ligada.
-
-## Passo 7 — Pausar, reativar e encerrar
-
-- **Mercado Livre:** popup do produto → **Pausar**, **Reativar** ou
-  **Encerrar**. Pausa feita por você nunca é desfeita sozinha; pausa
-  por estoque zerado reativa quando o estoque volta.
-- **OLX:** pause/encerre na OLX e marque o mesmo estado no popup,
-  para a situação no card ficar certa.
+O assistido acima funciona para todos, sem interligação. Onde houver
+API oficial (Mercado Livre, Shopee e Amazon), o popup também mostra
+a seção **🚀 Postar direto (interligado)**: conta ligada, botão
+**Postar direto** com revisão e confirmação; conta não ligada, botão
+**Ligar conta** ou o que falta exatamente, sem travar o assistido.
+Canal sem API para o seu caso diz **só assistido** e o motivo em uma
+frase. A tabela completa do que falta por canal está no documento 13.
 
 ## No celular
 
-![Guia Anúncios no celular com marcações numeradas](imagens/05-guia-anuncios-celular.png)
+Mesmo desenho: botão Enviar no produto, popup pequeno com caixinhas em grade alinhada, popup
+mastigado sem rolagem horizontal.
 
-*Figura 5 — Guia no celular (demonstração). 1: guia Anúncios. 2:
-busca. 3 e 4: botões separados do produto.*
+![Guia Anúncios no celular](imagens/05-guia-anuncios-celular.png)
 
-![Popup no celular com marcações numeradas](imagens/06-popup-celular.png)
+![Popup mastigado no celular](imagens/06-popup-celular.png)
 
-*Figura 6 — Popup no celular (demonstração). 1: título e descrição.
-2: preço e categoria. 3: marca, modelo, peso e medidas. 4: botão
-final do canal.*
+## Canais e requisitos em resumo
 
-No celular é o mesmo caminho: guias em três colunas, um produto por
-linha, botões **Mercado Livre** e **OLX** lado a lado e popup em tela
-cheia que só fecha no **×** amarelo — assim você não perde o que
-estava revisando com um toque fora.
+| Canal | Caminho principal | Quem pode vender / requisito | Taxa que afeta o preço (conferir no canal) | Página oficial |
+|---|---|---|---|---|
+| Mercado Livre | Assistido simples (automático opcional/futuro) | Conta de vendedor; sem ligar conta no painel para o assistido | Comissão por categoria/tipo de anúncio; frete pode sair do preço | mercadolivre.com.br/anunciar |
+| OLX | Assistido | Conta na OLX; API oficial não cobre informática | Plano/limite/destaque por categoria e região | olx.com.br/anunciar |
+| Shopee | Assistido simples (automático opcional/futuro) | Loja na Central do Vendedor; automático exigiria empresa aprovada + app Open Platform | Comissão e taxa de envio por categoria/faixa/campanha | seller.shopee.com.br |
+| Amazon | Assistido simples (automático opcional/futuro) | Conta de vendedor; automático exigiria Professional + SP-API | Mensalidade Professional (se aplicável) + comissão por categoria | sellercentral.amazon.com.br |
+| Magalu | Assistido, conta aprovada lá | CNPJ ativo há mais de 3 meses (MEI pode), NF-e em toda venda | Comissão de referência de 18% (promoção de novo pode baixar) + tarifa fixa por item | marketplace.magalu.com |
+| Americanas | Assistido, conta aprovada lá | CNPJ com CNAE de varejista, NF-e, conta da empresa; confirmar MEI no cadastro | Comissão por categoria (referência 12%–19%), sem mensalidade | marketplace.americanas.com.br |
+| Casas Bahia | Assistido, conta aprovada lá | CNPJ (MEI aceito), NF-e, conta da empresa; um cadastro vende em Casas Bahia, Ponto e Extra | Comissão por categoria (informática em torno de 18,5%; faixa 18,5%–21%) | marketplace.grupocasasbahia.com.br |
+| TikTok Shop | Assistido, conta aprovada lá | CNPJ (MEI aceito), NF-e e análise; usado só para convidados em categorias específicas | Comissão por faixa de preço + programa de envio | seller-br.tiktok.com |
+| Shein | Assistido, conta aprovada lá | Pré-cadastro de empresa com documentação e aprovação; eletrônicos são categoria secundária | Comissão por categoria sobre o preço final (demais categorias em torno de 18%) | seller-br.shein.com |
+| Facebook Marketplace | Assistido | Conta pessoal; sem API oficial pública de anúncio; bom para usado/local | Venda local negociada com o comprador; conferir condições na tela | facebook.com/marketplace |
+| KaBuM | Assistido, conta aprovada lá | CNPJ ativo há pelo menos 3 meses, NF-e, estoque físico, só novos de tecnologia/games | Comissão de 18% nos departamentos | kabum.com.br/hotsite/marketplace |
+| Carrefour | Assistido, conta aprovada lá | CNPJ ativo, NF-e, entrega para todo o Brasil e aprovação | Comissão de 16% em todas as categorias (página oficial) | marketplace.carrefour.com.br |
+| Enjoei | Assistido | Pessoa física 18+, CPF e conta bancária no mesmo CPF; novo e usado | Modo Grátis/Clássico/Turbinado muda comissão e exposição | enjoei.com.br |
 
-## Perguntas rápidas
+> Taxas e regras mudam: os valores acima são referência consultada em
+> dezembro de 2026 nas páginas oficiais/ajuda de cada canal e servem
+> para montar o **preço separado de cada canal**. Antes de anunciar,
+> confira a tabela vigente dentro da sua conta de vendedor.
 
-**Posso anunciar o mesmo produto nos dois canais?** Pode — um de cada
-vez, clicando em cada botão. O estoque é um só e a baixa é única.
-
-**Produto digital entra?** Nesta etapa, não: sistema, assinatura e
-série ficam bloqueados com explicação na tela. A guia é para produto
-físico.
-
-**Estoque zerado?** Não anuncia. Volte quando tiver estoque.
-
-**Preço diferente em cada canal?** Sim, e é o recomendado: cada canal
-tem sua taxa e seu frete.
-
-**Fechei o popup sem querer?** Ele só fecha no **×**. Rascunho
-guardado continua guardado.
-
-**Deu erro num canal?** O erro aparece no card e no popup daquele
-canal, sem esconder o outro. Corrija o campo indicado e tente de
-novo; anúncio já criado nunca é duplicado por uma nova tentativa.
