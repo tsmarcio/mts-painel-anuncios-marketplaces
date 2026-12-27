@@ -1,13 +1,23 @@
-/* Guia Anúncios do painel: Mercado Livre oficial + OLX assistido.
+/* Guia Anúncios do painel: principais marketplaces do Brasil.
+   Um produto e um e-commerce por vez (confirmado por Marcio):
+   botão separado do canal escolhido, sem universal, sem seleção
+   múltipla e sem publicação em massa.
    Mesma sessão do painel (confirma no /api/admin?acao=status com o
-   cookie de quem chamou), exceto o retorno do OAuth do Mercado
-   Livre, que se protege com o state de uso único + PKCE. */
+   cookie de quem chamou), exceto os retornos de OAuth (Mercado
+   Livre com state de uso único + PKCE; Shopee com state de uso
+   único), que se protegem sozinhos. */
 import {
-  clean, createMlOAuthStart, disconnectMl, ensureAnunciosTables,
-  getAnuncioDetalhe, handleMlCallback, listAnuncios,
+  amazonConnectionStatus, amazonLinkExisting, amazonListExisting,
+  amazonPublishOrUpdate, amazonSetStatus, amazonSyncOrders,
+  amazonTestConnection, channelMarkSold, channelSetStatus, clean,
+  createMlOAuthStart, createShopeeOAuthStart, disconnectMl,
+  disconnectShopee, ensureAnunciosTables, getAnuncioDetalhe,
+  handleMlCallback, handleShopeeCallback, isChannel, listAnuncios,
   mlCategoryAttributes, mlCategorySuggestions, mlConnectionStatus,
   mlLinkExisting, mlListExisting, mlPublishOrUpdate, mlSetStatus,
-  olxMarkSold, olxSetStatus, saveListingDraft,
+  olxMarkSold, olxSetStatus, saveListingDraft, shopeeConnectionStatus,
+  shopeeLinkExisting, shopeeListExisting, shopeePublishOrUpdate,
+  shopeeSetStatus, shopeeSyncOrders, shopeeTestConnection,
 } from "../_anuncios.js";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
@@ -49,14 +59,30 @@ export async function onRequest(context) {
     }
   }
 
+  /* Retorno da autorização da Shopee: volta para o painel com um
+     recado simples na URL (sem código nem token na tela). */
+  if (acao === "shopee-callback") {
+    try {
+      const result = await handleShopeeCallback(env, url);
+      const destino = new URL("/admin", url.origin);
+      destino.searchParams.set("anuncios", result.ok ? "shopee-ligado" : "shopee-erro");
+      return Response.redirect(destino.toString(), 302);
+    } catch (err) {
+      console.error("anuncios: callback Shopee falhou", err);
+      const destino = new URL("/admin", url.origin);
+      destino.searchParams.set("anuncios", "shopee-erro");
+      return Response.redirect(destino.toString(), 302);
+    }
+  }
+
   if (!(await logado(request))) return erro("nao_logado", 401);
   await ensureAnunciosTables(env);
 
   let body = {};
   if (request.method === "POST") body = await request.json().catch(() => ({}));
   const productId = clean(body.product_id || url.searchParams.get("produto"), 80);
-  const channel = ["mercadolivre", "olx"].includes(body.channel || url.searchParams.get("canal"))
-    ? (body.channel || url.searchParams.get("canal")) : "";
+  const channelRaw = body.channel || url.searchParams.get("canal") || "";
+  const channel = isChannel(channelRaw) ? channelRaw : "";
 
   try {
     if (acao === "lista" && request.method === "GET") {
@@ -89,6 +115,92 @@ export async function onRequest(context) {
         qty: body.qty, price: body.price,
         idempotencyKey: body.idempotency_key, cliente: body.cliente,
       });
+      return r.error ? erro(r.error) : json(r);
+    }
+    /* Qualquer canal, um produto por vez: status manual/assistido
+       e vendido com baixa única (OLX, Facebook, Enjoei e os canais
+       que dependem de aprovação enquanto não houver credencial). */
+    if (acao === "canal-status" && request.method === "POST") {
+      if (!productId || !channel) return erro("dados_invalidos");
+      const r = await channelSetStatus(env, productId, channel,
+        body.data || {}, clean(body.status, 30));
+      return r.error ? erro(r.error) : json(r);
+    }
+    if (acao === "canal-vendido" && request.method === "POST") {
+      if (!productId || !channel) return erro("dados_invalidos");
+      const r = await channelMarkSold(env, productId, channel, {
+        qty: body.qty, price: body.price,
+        idempotencyKey: body.idempotency_key, cliente: body.cliente,
+      });
+      return r.error ? erro(r.error) : json(r);
+    }
+    /* Shopee oficial: ligação, publicar um, pausar/reativar/
+       encerrar, vincular existente e conferir pedidos. */
+    if (acao === "shopee-status" && request.method === "GET") {
+      return json({ connection: await shopeeConnectionStatus(env) });
+    }
+    if (acao === "shopee-ligar" && request.method === "POST") {
+      const r = await createShopeeOAuthStart(env);
+      return r.error ? erro("Shopee ainda não configurada no servidor: faltam SHOPEE_PARTNER_ID e SHOPEE_PARTNER_KEY no Cloudflare.", 503) : json(r);
+    }
+    if (acao === "shopee-desligar" && request.method === "POST") {
+      return json(await disconnectShopee(env));
+    }
+    if (acao === "shopee-testar" && request.method === "POST") {
+      return json(await shopeeTestConnection(env));
+    }
+    if (acao === "shopee-publicar" && request.method === "POST") {
+      if (!productId) return erro("dados_invalidos");
+      const r = await shopeePublishOrUpdate(env, productId, body.data || {});
+      return r.error ? erro(r.error) : json(r);
+    }
+    if (acao === "shopee-acao" && request.method === "POST") {
+      if (!productId) return erro("dados_invalidos");
+      const r = await shopeeSetStatus(env, productId, clean(body.acao_anuncio, 30));
+      return r.error ? erro(r.error) : json(r);
+    }
+    if (acao === "shopee-existentes" && request.method === "GET") {
+      const r = await shopeeListExisting(env);
+      return r.error ? erro(r.error) : json(r);
+    }
+    if (acao === "shopee-vincular" && request.method === "POST") {
+      if (!productId) return erro("dados_invalidos");
+      const r = await shopeeLinkExisting(env, productId, body.external_id);
+      return r.error ? erro(r.error) : json(r);
+    }
+    if (acao === "shopee-pedidos" && request.method === "POST") {
+      const r = await shopeeSyncOrders(env);
+      return r.error ? erro(r.error) : json(r);
+    }
+    /* Amazon oficial (SP-API): publicar um, pausar/reativar/
+       encerrar, vincular existente e conferir pedidos. */
+    if (acao === "amazon-status" && request.method === "GET") {
+      return json({ connection: await amazonConnectionStatus(env) });
+    }
+    if (acao === "amazon-testar" && request.method === "POST") {
+      return json(await amazonTestConnection(env));
+    }
+    if (acao === "amazon-publicar" && request.method === "POST") {
+      if (!productId) return erro("dados_invalidos");
+      const r = await amazonPublishOrUpdate(env, productId, body.data || {});
+      return r.error ? erro(r.error) : json(r);
+    }
+    if (acao === "amazon-acao" && request.method === "POST") {
+      if (!productId) return erro("dados_invalidos");
+      const r = await amazonSetStatus(env, productId, clean(body.acao_anuncio, 30));
+      return r.error ? erro(r.error) : json(r);
+    }
+    if (acao === "amazon-existentes" && request.method === "GET") {
+      const r = await amazonListExisting(env);
+      return r.error ? erro(r.error) : json(r);
+    }
+    if (acao === "amazon-vincular" && request.method === "POST") {
+      if (!productId) return erro("dados_invalidos");
+      const r = await amazonLinkExisting(env, productId, body.external_id);
+      return r.error ? erro(r.error) : json(r);
+    }
+    if (acao === "amazon-pedidos" && request.method === "POST") {
+      const r = await amazonSyncOrders(env);
       return r.error ? erro(r.error) : json(r);
     }
     /* Mercado Livre: ligação da conta. */

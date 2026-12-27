@@ -4,7 +4,7 @@
    corpo da notificação) e é idempotente: venda repetida não baixa
    estoque duas vezes e cancelamento devolve uma única vez.
    URL para cadastrar na aplicação do Mercado Livre:
-   https://SEU-DOMINIO/api/mercadolivre-webhook */
+   https://example.com/api/mercadolivre-webhook */
 import { processMlNotification } from "../_anuncios.js";
 
 export async function onRequestPost(context) {
