@@ -1,8 +1,10 @@
 {
   "name": "mts-painel-anuncios-marketplaces",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Guia de anúncios um produto por vez: Mercado Livre oficial + OLX assistido",
-  "scripts": { "test": "node tests/anuncios.test.mjs" }
+  "description": "Guia de anúncios sem interligação: uma caixinha por vez, botão Enviar, tudo mastigado para os principais e-commerces do Brasil",
+  "scripts": {
+    "test": "node tests/anuncios.test.mjs"
+  }
 }
