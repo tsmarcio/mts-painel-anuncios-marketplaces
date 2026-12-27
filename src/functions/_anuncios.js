@@ -1,10 +1,10 @@
 /*
- * Guia Anúncios do painel MTS — Mercado Livre oficial + OLX assistido.
+ * Guia Anúncios do painel MTS — principais marketplaces do Brasil.
  *
  * Decisão do Marcio (2026-12-27): um local só no painel, UM produto
  * por vez e botões SEPARADOS por e-commerce. Nada de botão universal
- * nem publicação em massa: ele clica em [Mercado Livre] ou em [OLX]
- * naquele produto, revisa no popup e só então confirma naquele canal.
+ * nem publicação em massa: ele clica no canal escolhido naquele
+ * produto, revisa no popup e só então confirma naquele canal.
  *
  * Mercado Livre: integração oficial (OAuth 2.0 + PKCE, API de itens,
  * pedidos, perguntas e envios, notificações). Tokens ficam
@@ -19,10 +19,19 @@
  * prepara título/descrição/preço/fotos, ele publica na OLX e guarda
  * link/status aqui. Sem automação escondida nem scraping.
  *
+ * Shopee e Amazon têm API oficial implementada (ligação pendente
+ * até existir conta aprovada + credenciais nas variáveis do
+ * Cloudflare). Magalu, Americanas, Casas Bahia, TikTok Shop, Shein,
+ * KaBuM e Carrefour dependem de conta de vendedor aprovada e, sem
+ * credencial/contrato, funcionam no modo ASSISTIDO completo (o
+ * painel prepara, ele publica no site oficial e guarda link/ID/
+ * status aqui) — nunca fingindo integração. Facebook Marketplace e
+ * Enjoei não têm API pública oficial de anúncio: assistido.
+ *
  * Estoque é um só (o do painel): venda em qualquer canal baixa uma
  * única vez (travas por pedido no banco) e cancelamento devolve uma
- * única vez. Mudança de estoque no painel/site sincroniza/pausa o
- * anúncio do Mercado Livre quando ligado.
+ * única vez. Mudança de estoque no painel/site sincroniza/pausa os
+ * anúncios automáticos ligados (Mercado Livre, Shopee e Amazon).
  */
 /* Versão pública de referência: e-mail de venda é opcional e usa só
    variáveis de ambiente. Sem RESEND_API_KEY/MARKETPLACE_EMAIL_TO,
@@ -30,28 +39,160 @@
 async function sendMarketplaceEmail(env, { canal, ref, total }) {
   const key = String((env && env.RESEND_API_KEY) || "").trim();
   const to = String((env && env.MARKETPLACE_EMAIL_TO) || "").trim();
-  if (!key || !to) return { skipped: "sem_configuracao" };
+  if (!key || !to) return { ok: false, motivo: "sem_configuracao" };
   const from = String(env.MARKETPLACE_EMAIL_FROM || "Painel <painel@example.com>");
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from, to: [to],
-      subject: "Venda " + canal + " " + ref,
-      text: "Venda aprovada em " + canal + " (" + ref + "), total R$ " + Number(total || 0).toFixed(2) + ". Confira em Pedidos no painel.",
-    }),
-  });
-  return { ok: res.ok };
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [to], subject: "Venda " + canal + " " + ref,
+        text: "Venda aprovada em " + canal + " (" + ref + "), total R$ " +
+          Number(total || 0).toFixed(2) + ". Confira em Pedidos no painel." }),
+    });
+    return { ok: res.ok };
+  } catch { return { ok: false, motivo: "falha_envio" }; }
 }
 
 const ML_API = "https://api.mercadolibre.com";
 const ML_AUTH = "https://auth.mercadolivre.com.br/authorization";
 export const OLX_ANUNCIAR_URL = "https://www.olx.com.br/anunciar";
-/* Configure PUBLIC_SITE_URL com o domínio público da sua loja.
-   O valor abaixo é só exemplo e não aponta para nenhuma loja real. */
-function siteUrl(env) {
-  return String((env && env.PUBLIC_SITE_URL) || "https://example.com").replace(/\/+$/, "");
+/* Configure PUBLIC_SITE_URL com o domínio público da sua loja. */
+const SITE = "https://example.com";
+/* ================= Canais (registro central) =================
+   modo: automatico = API pronta no painel, aguardando ligar conta;
+   assistido = painel prepara e ele confirma no site oficial;
+   aprovacao = precisa conta de vendedor aprovada antes; enquanto
+   não houver credencial/contrato, o popup funciona assistido. */
+export const CHANNELS = [
+  { id: "mercadolivre", name: "Mercado Livre", icon: "🟡", mode: "assistido",
+    modeLabel: "Assistido simples · automático opcional", api: true, prefix: "ML",
+    sellerUrl: "https://www.mercadolivre.com.br/anunciar", titleMax: 60,
+    domains: ["mercadolivre.com.br"], idLabel: "Código do anúncio (MLB…)",
+    requirement: "Não precisa ligar conta no painel: o caminho principal é assistido simples, igual à OLX — o painel prepara, você anuncia na página oficial do Mercado Livre e guarda o link aqui. A integração automática fica como opção secundária para o futuro.",
+    feeNote: "Comissão por categoria e tipo de anúncio (Clássico/Premium); frete pode sair do preço. Use preço separado já com taxa e frete.",
+    rules: ["Produto físico nesta etapa; digital fica fora.", "Foto pública, categoria, marca, modelo e GTIN (ou isenção) são exigidos.", "Peso e medidas da embalagem definem o envio."] },
+  { id: "olx", name: "OLX", icon: "🟠", mode: "assistido",
+    modeLabel: "Assistido", api: false, prefix: "OLX",
+    sellerUrl: "https://www.olx.com.br/anunciar", titleMax: 90,
+    domains: ["olx.com.br"], idLabel: "Código do anúncio na OLX",
+    requirement: "Conta na OLX. A API oficial de anúncios não cobre informática, por isso o fluxo é assistido.",
+    feeNote: "Plano/limite de anúncios e destaque variam por categoria e região; confira na OLX antes de publicar.",
+    rules: ["Novo e usado são aceitos.", "O painel prepara título/descrição; você publica lá e guarda o link aqui.", "Vendeu lá? Marque vendido aqui para baixar o estoque uma vez."] },
+  { id: "shopee", name: "Shopee", icon: "🟧", mode: "assistido",
+    modeLabel: "Assistido simples · automático opcional", api: true, prefix: "SHOPEE",
+    sellerUrl: "https://seller.shopee.com.br/", titleMax: 120,
+    domains: ["shopee.com.br"], idLabel: "ID do item na Shopee",
+    requirement: "Caminho principal assistido, sem ligar conta no painel: você anuncia na Central do Vendedor da Shopee e guarda o link aqui. Automático opcional exigiria loja empresa aprovada + app no Shopee Open Platform autorizado.",
+    feeNote: "Comissão e taxa de envio variam por categoria, faixa de preço e campanhas; confira na Central do Vendedor e use preço separado.",
+    rules: ["Categoria numérica, marca, condição, peso/medidas e canal de envio são exigidos pela API.", "Vendedor CNPJ pode precisar de NF-e para liberar o envio.", "Digital fica fora desta etapa."] },
+  { id: "amazon", name: "Amazon", icon: "🟦", mode: "assistido",
+    modeLabel: "Assistido simples · automático opcional", api: true, prefix: "AMAZON",
+    sellerUrl: "https://sellercentral.amazon.com.br/", titleMax: 200,
+    domains: ["amazon.com.br"], idLabel: "SKU / ASIN na Amazon",
+    requirement: "Caminho principal assistido, sem ligar conta no painel: você anuncia no Seller Central da Amazon e guarda o link/SKU aqui. Automático opcional exigiria conta Professional + aplicação SP-API autorizada.",
+    feeNote: "Plano Professional tem mensalidade e a comissão varia por categoria; confira no Seller Central e use preço separado.",
+    rules: ["A Amazon usa catálogo: tipo de produto, marca, GTIN/EAN (ou isenção aprovada) e atributos da categoria podem ser exigidos.", "Oferta pausada = quantidade zero; encerrar remove a oferta.", "Digital fica fora desta etapa."] },
+  { id: "magalu", name: "Magalu", icon: "🔵", mode: "aprovacao",
+    modeLabel: "Assistido · requer conta aprovada lá", api: false, prefix: "MAGALU",
+    sellerUrl: "https://marketplace.magalu.com/", titleMax: 100, newOnly: true,
+    domains: ["magazineluiza.com.br", "magalu.com.br"], idLabel: "SKU / código no Magalu",
+    requirement: "CNPJ ativo há mais de 3 meses (MEI pode), NF-e em toda venda e conta aprovada no Magalu Marketplace. Integração oficial depende de credencial da conta aprovada; até lá, assistido.",
+    feeNote: "Sem mensalidade: comissão de referência de 18% (promoção de vendedor novo pode baixar) mais tarifa fixa por item; confira a tabela do seu contrato e use preço separado.",
+    rules: ["Produto novo com nota fiscal.", "Ficha completa: categoria, marca, EAN, fotos, peso/medidas e prazo de postagem.", "Digital e usado ficam fora."] },
+  { id: "americanas", name: "Americanas", icon: "🔴", mode: "aprovacao",
+    modeLabel: "Assistido · requer conta aprovada lá", api: false, prefix: "AMERICANAS",
+    sellerUrl: "https://marketplace.americanas.com.br/", titleMax: 100,
+    domains: ["americanas.com.br"], idLabel: "SKU / código na Americanas",
+    requirement: "CNPJ ativo com CNAE de varejista, NF-e, conta corrente da empresa e conta aprovada (confirme a aceitação de MEI no cadastro). Integração oficial depende de credencial da conta aprovada; até lá, assistido.",
+    feeNote: "Sem mensalidade: comissão por categoria (referência de mercado entre 12% e 19%); confira a tabela do seu contrato e use preço separado.",
+    rules: ["Usado pode, desde que o anúncio diga claramente que é usado/seminovo.", "Ficha completa: categoria, marca, EAN, fotos, peso/medidas e prazo.", "Eletrônico com Wi-Fi/Bluetooth exige código de homologação ANATEL no cadastro.", "Digital fica fora desta etapa."] },
+  { id: "casasbahia", name: "Casas Bahia", icon: "🟦", mode: "aprovacao",
+    modeLabel: "Assistido · requer conta aprovada lá", api: false, prefix: "CASASBAHIA",
+    sellerUrl: "https://marketplace.grupocasasbahia.com.br/", titleMax: 100,
+    domains: ["casasbahia.com.br"], idLabel: "SKU / código nas Casas Bahia",
+    requirement: "CNPJ ativo (MEI aceito), NF-e, conta bancária da empresa e aprovação do Grupo Casas Bahia (um cadastro vende em Casas Bahia, Ponto e Extra). Integração oficial depende de credencial da conta aprovada; até lá, assistido.",
+    feeNote: "Sem taxa para anunciar: comissão por categoria (informática em torno de 18,5% na tabela publicada; faixa geral de 18,5% a 21%); confira no contrato e use preço separado.",
+    rules: ["Usado pode, declarado no campo de condição do cadastro.", "Ficha completa: categoria, marca, EAN, fotos, peso/medidas e prazo.", "Digital fica fora desta etapa."] },
+  { id: "tiktok", name: "TikTok Shop", icon: "⚫", mode: "aprovacao",
+    modeLabel: "Assistido · requer conta aprovada lá", api: false, prefix: "TIKTOK",
+    sellerUrl: "https://seller-br.tiktok.com/", titleMax: 120, newOnly: true,
+    domains: ["tiktok.com", "tiktokshop.com"], idLabel: "ID do produto no TikTok Shop",
+    requirement: "Loja com CNPJ (MEI aceito), NF-e e análise da Central do Vendedor. API oficial é via Partner Center com app revisado; sem app/credencial, assistido.",
+    feeNote: "Comissão por faixa de preço mais taxa do programa de envio; confira as taxas atuais na Central do Vendedor e use preço separado.",
+    rules: ["Usado só para vendedores convidados em categorias específicas; trate como produto novo.", "Marca pode exigir autorização.", "Digital/cupom fica fora."] },
+  { id: "shein", name: "Shein", icon: "⬛", mode: "aprovacao",
+    modeLabel: "Assistido · requer conta aprovada lá", api: false, prefix: "SHEIN",
+    sellerUrl: "https://seller-br.shein.com/homepage/", titleMax: 120, newOnly: true,
+    domains: ["shein.com"], idLabel: "SKU / código na Shein",
+    requirement: "Pré-cadastro de empresa com documentação e aprovação. Não há API pública oficial direta localizada; integração é via ERP/hub parceiro. Até lá, assistido.",
+    feeNote: "Comissão por categoria sobre o preço final; confira no portal de vendedores e use preço separado.",
+    rules: ["Eletrônicos/gadgets são categoria secundária: confira se o item é aceito.", "Produto novo, com fotos, variações, peso/medidas e NF-e.", "Digital e usado ficam fora."] },
+  { id: "facebook", name: "Facebook Marketplace", icon: "🔷", mode: "assistido",
+    modeLabel: "Assistido", api: false, prefix: "FACEBOOK",
+    sellerUrl: "https://www.facebook.com/marketplace/create/item", titleMax: 140,
+    domains: ["facebook.com"], idLabel: "Código do anúncio no Facebook",
+    requirement: "Conta pessoal do Facebook. Não há API oficial pública para publicar no Marketplace; o painel prepara e você publica lá.",
+    feeNote: "Venda local/retirada é negociada com o comprador; confira as condições na tela do Facebook antes de fechar.",
+    rules: ["Bom para usado e giro local no Rio, com retirada combinada.", "Fotos, título, preço, categoria, condição e localização são pedidos lá.", "Digital/serviço não é o formato do canal."] },
+  { id: "kabum", name: "KaBuM", icon: "🟣", mode: "aprovacao",
+    modeLabel: "Assistido · requer conta aprovada lá", api: false, prefix: "KABUM",
+    sellerUrl: "https://www.kabum.com.br/hotsite/marketplace/", titleMax: 100, newOnly: true,
+    domains: ["kabum.com.br"], idLabel: "SKU / código no KaBuM",
+    requirement: "CNPJ ativo há pelo menos 3 meses, NF-e, estoque físico e contrato aprovado. API oficial (Mirakl) usa chave da loja aprovada; sem chave, assistido.",
+    feeNote: "Comissão de 18% nos departamentos, conforme página/manual do marketplace; confira no contrato e use preço separado.",
+    rules: ["Só produto novo de tecnologia/games, com estoque físico (sem dropshipping).", "EAN, ficha, atributos, imagens e peso/medidas são exigidos.", "Digital e usado ficam fora."] },
+  { id: "carrefour", name: "Carrefour", icon: "🟩", mode: "aprovacao",
+    modeLabel: "Assistido · requer conta aprovada lá", api: false, prefix: "CARREFOUR",
+    sellerUrl: "https://marketplace.carrefour.com.br/login", titleMax: 100, newOnly: true,
+    domains: ["carrefour.com.br"], idLabel: "SKU / código no Carrefour",
+    requirement: "CNPJ ativo, NF-e, entrega para todo o Brasil e aprovação no marketplace. Conexão direta/integrador usa credencial da loja aprovada; sem credencial, assistido.",
+    feeNote: "Comissão de 16% para todas as categorias, conforme página oficial; confira no contrato e use preço separado.",
+    rules: ["Produto novo com NF-e e homologações quando exigidas.", "EAN/GTIN, ficha, fotos, peso/medidas e prazo são exigidos.", "Digital e usado ficam fora."] },
+  { id: "enjoei", name: "Enjoei", icon: "🟪", mode: "assistido",
+    modeLabel: "Assistido", api: false, prefix: "ENJOEI",
+    sellerUrl: "https://www.enjoei.com.br/c/vale-a-pena-vender-no-enjoei", titleMax: 80,
+    domains: ["enjoei.com.br"], idLabel: "Código do anúncio no Enjoei",
+    requirement: "Conta de pessoa física (18+, CPF e conta bancária no mesmo CPF). Sem API pública oficial de vendedor; assistido.",
+    feeNote: "Modo Grátis, Clássico ou Turbinado muda comissão/exposição; confira na sua lojinha e use preço separado.",
+    rules: ["Novo e usado são o coração do canal; eletrônico quebrado não é aceito.", "Preço mínimo e regras de envio do Enjoei valem lá.", "Digital fica fora."] },
+];
+/* Direto/interligado: o assistido funciona para todos; o direto só
+   onde há API oficial viável e depois de ligar a conta. */
+const DIRECT_INFO = {
+  mercadolivre: { direct: "possivel",
+    falta: "Para interligar: criar a aplicação no DevCenter do Mercado Livre, guardar ML_CLIENT_ID e ML_CLIENT_SECRET nas variáveis do Cloudflare, cadastrar redirect/webhook e você autorizar a conta uma vez em Ligar conta. Depois, testar com 1 produto." },
+  olx: { direct: "so-assistido",
+    falta: "Só assistido: a API oficial de anúncios da OLX não cobre informática (só planos profissionais de Autos, autopeças, Agro e Celulares)." },
+  shopee: { direct: "possivel",
+    falta: "Para interligar: loja de empresa aprovada na Shopee (documentos da empresa e ao menos 1 pedido nos últimos 30 dias), criar app Seller In-house no Shopee Open Platform, guardar SHOPEE_PARTNER_ID e SHOPEE_PARTNER_KEY no Cloudflare, cadastrar redirect/push e você autorizar a loja. Depois, testar com 1 produto." },
+  amazon: { direct: "possivel",
+    falta: "Para interligar: conta de vendedor Professional, criar aplicação privada SP-API, guardar AMAZON_LWA_CLIENT_ID, AMAZON_LWA_CLIENT_SECRET, AMAZON_REFRESH_TOKEN e AMAZON_SELLER_ID no Cloudflare. Depois, testar com 1 produto." },
+  magalu: { direct: "aprovacao",
+    falta: "Direto só depois de conta aprovada (CNPJ há mais de 3 meses, NF-e) e aplicação oficial criada (ID Magalu, client_id/client_secret, OAuth com consentimento do lojista, webhook HTTPS assinado) guardada no servidor. Até lá, assistido pronto." },
+  americanas: { direct: "aprovacao",
+    falta: "Direto não confirmado: não há portal oficial público de API da Americanas localizado; depende de a conta aprovada receber documentação/credencial oficial ou integradora homologada. Até lá, assistido pronto." },
+  casasbahia: { direct: "aprovacao",
+    falta: "Direto só depois de conta aprovada no Grupo Casas Bahia (CNPJ, NF-e), app criado no portal de desenvolvedores, homologação dos serviços e token do lojista guardado no servidor. Até lá, assistido pronto." },
+  tiktok: { direct: "aprovacao",
+    falta: "Direto só depois de loja aprovada (CNPJ/MEI, NF-e, análise) e app revisado no TikTok Shop Partner Center com credenciais guardadas no servidor. Até lá, assistido pronto." },
+  shein: { direct: "so-assistido",
+    falta: "Só assistido por aqui: não há API pública oficial direta localizada; integração é via ERP/hub parceiro homologado, depois da aprovação da empresa." },
+  facebook: { direct: "so-assistido",
+    falta: "Só assistido: não há API oficial pública para publicar no Facebook Marketplace comum." },
+  kabum: { direct: "aprovacao",
+    falta: "Direto só depois de contrato aprovado (CNPJ há pelo menos 3 meses, NF-e, estoque físico) e chave de API da loja (Mirakl) guardada no servidor. Até lá, assistido pronto." },
+  carrefour: { direct: "aprovacao",
+    falta: "Direto só depois de conta aprovada (CNPJ, NF-e, entrega nacional) e credencial de conexão direta/integrador guardada no servidor. Até lá, assistido pronto." },
+  enjoei: { direct: "so-assistido",
+    falta: "Só assistido: não há API pública oficial de vendedor no Enjoei." },
+};
+for (const c of CHANNELS) Object.assign(c, DIRECT_INFO[c.id] || {});
+export const CHANNEL_IDS = CHANNELS.map((c) => c.id);
+export function channelInfo(channel) {
+  return CHANNELS.find((c) => c.id === channel) || null;
 }
+export function isChannel(channel) { return !!channelInfo(channel); }
+
 
 const nowIso = () => new Date().toISOString();
 export const clean = (v, max) =>
@@ -120,6 +261,8 @@ export async function ensureAnunciosTables(env) {
           connected_at TEXT NOT NULL DEFAULT '',
           updated_at TEXT NOT NULL DEFAULT ''
         )`),
+        env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_marketplace_connection_channel
+          ON marketplace_connection(channel)`),
         env.DB.prepare(`CREATE TABLE IF NOT EXISTS marketplace_oauth_states (
           state_hash TEXT PRIMARY KEY,
           code_verifier_enc TEXT NOT NULL DEFAULT '',
@@ -147,7 +290,8 @@ export async function ensureAnunciosTables(env) {
 
 async function tokenKey(env) {
   const material = String(
-    env.MARKETPLACE_TOKEN_KEY || env.ML_CLIENT_SECRET || env.ADMIN_PASSWORD || ""
+    env.MARKETPLACE_TOKEN_KEY || env.ML_CLIENT_SECRET || env.ADMIN_PASSWORD ||
+    env.SHOPEE_PARTNER_KEY || env.AMAZON_LWA_CLIENT_SECRET || ""
   ).trim();
   if (!material) return null;
   const digest = await crypto.subtle.digest(
@@ -192,7 +336,7 @@ export function mlConfig(env) {
   const clientId = String((env && env.ML_CLIENT_ID) || "").trim();
   const clientSecret = String((env && env.ML_CLIENT_SECRET) || "").trim();
   const redirectUri = String((env && env.ML_REDIRECT_URI) || "").trim() ||
-    siteUrl(env) + "/api/anuncios?acao=ml-callback";
+    SITE + "/api/anuncios?acao=ml-callback";
   return { clientId, clientSecret, redirectUri, configured: !!(clientId && clientSecret) };
 }
 
@@ -216,7 +360,7 @@ export async function mlConnectionStatus(env) {
     lastError: (row && row.last_error) || "",
     connectedAt: (row && row.connected_at) || "",
     redirectUri: cfg.redirectUri,
-    webhookUrl: siteUrl(env) + "/api/mercadolivre-webhook",
+    webhookUrl: SITE + "/api/mercadolivre-webhook",
   };
 }
 
@@ -440,14 +584,14 @@ export async function productPhotos(env, product) {
       return {
         display: "/api/produtos?foto=" + encodeURIComponent(product.id) + "&n=" + index,
         publicUrl: product.active
-          ? siteUrl(env) + "/api/produtos?foto=" + encodeURIComponent(product.id) + "&n=" + index : "",
+          ? SITE + "/api/produtos?foto=" + encodeURIComponent(product.id) + "&n=" + index : "",
         uploaded: true,
       };
     }
     const display = image.startsWith("assets/") ? "/" + image : image;
     return {
       display,
-      publicUrl: image.startsWith("assets/") ? siteUrl(env) + "/" + image
+      publicUrl: image.startsWith("assets/") ? SITE + "/" + image
         : /^https:\/\//.test(image) ? image : "",
       uploaded: false,
     };
@@ -459,7 +603,7 @@ export function defaultListingData(product, channel, existing) {
     product.detail_text || product.description || product.name, 6000
   );
   return {
-    title: (existing && existing.title) || clean(product.name, channel === "olx" ? 90 : 60),
+    title: (existing && existing.title) || clean(product.name, (channelInfo(channel) || {}).titleMax || 60),
     description: (existing && existing.description) || description,
     price: existing && Number(existing.price) > 0 ? Number(existing.price) : Number(product.price),
     category_id: (existing && existing.category_id) || "",
@@ -478,6 +622,7 @@ export function defaultListingData(product, channel, existing) {
     length: existing && Number(existing.length) > 0 ? Number(existing.length) : Number(product.length || 30),
     attributes: safeJson(existing && existing.attributes_json, {}),
     url: (existing && existing.url) || "",
+    external_id: (existing && existing.external_id) || "",
     expires_at: (existing && existing.expires_at) || "",
   };
 }
@@ -485,7 +630,7 @@ export function safeJson(text, fallback) {
   try { return JSON.parse(text || "") || fallback; } catch { return fallback; }
 }
 
-export function validateListingData(product, channel, data, photos) {
+export function validateListingData(product, channel, data, photos, options = {}) {
   const errors = [];
   if (!product) return ["Produto não encontrado."];
   if (product.digital) {
@@ -493,7 +638,8 @@ export function validateListingData(product, channel, data, photos) {
   }
   if (!(Number(product.stock) > 0)) errors.push("Estoque zerado: reponha o estoque antes de anunciar.");
   const title = clean(data.title, 200);
-  const maxTitle = channel === "olx" ? 90 : 60;
+  const info = channelInfo(channel);
+  const maxTitle = (info && info.titleMax) || 60;
   if (title.length < 3) errors.push("Título muito curto.");
   if (title.length > maxTitle) {
     errors.push("Título com " + title.length + " caracteres; o limite aqui é " + maxTitle + ". Encurte o título do anúncio (o nome do produto no site não muda).");
@@ -501,7 +647,32 @@ export function validateListingData(product, channel, data, photos) {
   if (cleanText(data.description, 6000).length < 10) errors.push("Descrição muito curta: conte o que é, estado e o que acompanha.");
   const price = Number(data.price);
   if (!(price > 0) || price > 1000000) errors.push("Preço do canal inválido. Confira o valor já pensando em taxa e frete deste site.");
-  if (channel === "mercadolivre") {
+  if (info && info.newOnly && data.condition === "used") {
+    errors.push(info.name + " é para produto novo nesta etapa: usado vai melhor em OLX, Facebook Marketplace ou Enjoei.");
+  }
+  if ((channel !== "mercadolivre" || options.assistido) && (!photos || !photos.length)) {
+    errors.push("Foto obrigatória: coloque pelo menos 1 foto no produto (guia Produtos) antes de anunciar.");
+  }
+  if (channel === "shopee" || channel === "amazon") {
+    if (!photos || !photos.some((p) => p.publicUrl)) {
+      errors.push("A foto precisa estar pública para a API buscar: deixe o produto aparecendo na loja ou use foto do site.");
+    }
+    if (!clean(data.brand, 80)) errors.push("Informe a marca (se não tiver marca, escreva Sem marca).");
+    if (!clean(data.model, 80)) errors.push("Informe o modelo.");
+    for (const [field, label] of [["weight", "peso"], ["width", "largura"], ["height", "altura"], ["length", "comprimento"]]) {
+      if (!(Number(data[field]) > 0)) errors.push("Informe " + label + " da embalagem para o envio.");
+    }
+  }
+  if (channel === "shopee" && !/^\d+$/.test(clean(data.category_id, 40))) {
+    errors.push("Informe o código numérico da categoria da Shopee (na Central do Vendedor/Open Platform).");
+  }
+  if (channel === "amazon") {
+    if (!clean(data.category_id, 80)) errors.push("Informe o tipo de produto da Amazon (productType da categoria, ex.: COMPUTER_COMPONENT).");
+    if (!data.gtin_exempt && !/^\d{8,14}$/.test(clean(data.gtin, 20).replace(/\D/g, ""))) {
+      errors.push("Informe o código de barras (GTIN/EAN) ou marque isenção (a Amazon pode exigir aprovação da isenção).");
+    }
+  }
+  if (channel === "mercadolivre" && !options.assistido) {
     if (!photos || !photos.length) errors.push("Foto obrigatória no Mercado Livre: coloque pelo menos 1 foto no produto.");
     else if (!photos.some((p) => p.publicUrl)) {
       errors.push("A foto precisa estar pública para o Mercado Livre buscar: deixe o produto aparecendo na loja ou use foto do site.");
@@ -554,8 +725,8 @@ export async function listAnuncios(env, { q = "", canal = "todos", situacao = "t
   const norm = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const query = norm(q);
   let items = (products || []).map((p) => {
-    const ml = listingShape(byKey.get(p.id + ":mercadolivre"));
-    const olx = listingShape(byKey.get(p.id + ":olx"));
+    const canais = {};
+    for (const c of CHANNELS) canais[c.id] = listingShape(byKey.get(p.id + ":" + c.id));
     const photo = (p.card_image || p.image || "").startsWith("data:")
       ? "/api/produtos?foto=" + encodeURIComponent(p.id) + "&n=card"
       : (p.card_image || p.image || "").startsWith("assets/")
@@ -563,31 +734,40 @@ export async function listAnuncios(env, { q = "", canal = "todos", situacao = "t
     return {
       id: p.id, server_id: p.server_id, name: p.name, price: Number(p.price),
       stock: Number(p.stock), category: p.category, active: !!p.active,
-      digital: !!p.digital, photo, mercadolivre: ml, olx,
+      digital: !!p.digital, photo, listings: canais,
+      mercadolivre: canais.mercadolivre, olx: canais.olx,
     };
   });
   if (query) items = items.filter((p) => norm(p.name).includes(query));
-  if (canal === "mercadolivre" || canal === "olx") {
+  const statusDe = (listing) => listing ? listing.status : "sem_anuncio";
+  const bateSituacao = (status) => situacao === "sem_anuncio"
+    ? status === "sem_anuncio" || status === "rascunho" : status === situacao;
+  if (isChannel(canal)) {
     if (situacao !== "todas") {
-      items = items.filter((p) => {
-        const status = p[canal] ? p[canal].status : "sem_anuncio";
-        return situacao === "sem_anuncio" ? status === "sem_anuncio" || status === "rascunho"
-          : status === situacao;
-      });
+      items = items.filter((p) => bateSituacao(statusDe(p.listings[canal])));
     }
   } else if (situacao !== "todas") {
     items = items.filter((p) =>
-      [p.mercadolivre, p.olx].some((l) =>
-        situacao === "sem_anuncio" ? !l || l.status === "rascunho" : l && l.status === situacao));
+      CHANNELS.some((c) => bateSituacao(statusDe(p.listings[c.id]))));
   }
   const total = items.length;
   const porPagina = 12;
   const pagina = Math.max(1, Math.min(Math.ceil(total / porPagina) || 1, int(page, 1, 10000)));
+  const connections = await marketplaceConnections(env);
   return {
     items: items.slice((pagina - 1) * porPagina, pagina * porPagina),
     total, pagina, porPagina, paginas: Math.ceil(total / porPagina) || 1,
-    connection: await mlConnectionStatus(env),
+    channels: CHANNELS,
+    connection: connections.mercadolivre,
+    connections,
   };
+}
+
+export async function marketplaceConnections(env) {
+  const [mercadolivre, shopee, amazon] = await Promise.all([
+    mlConnectionStatus(env), shopeeConnectionStatus(env), amazonConnectionStatus(env),
+  ]);
+  return { mercadolivre, shopee, amazon };
 }
 
 async function getListing(env, productId, channel) {
@@ -598,10 +778,16 @@ async function getListing(env, productId, channel) {
 
 export async function getAnuncioDetalhe(env, productId, channel) {
   await ensureAnunciosTables(env);
+  if (!isChannel(channel)) return { error: "canal_invalido" };
   const product = await getProduct(env, productId);
   if (!product) return { error: "produto_nao_encontrado" };
   const existing = await getListing(env, productId, channel);
   const photos = await productPhotos(env, product);
+  const info = channelInfo(channel);
+  let connection = null;
+  if (channel === "mercadolivre") connection = await mlConnectionStatus(env);
+  else if (channel === "shopee") connection = await shopeeConnectionStatus(env);
+  else if (channel === "amazon") connection = await amazonConnectionStatus(env);
   return {
     product: {
       id: product.id, name: product.name, price: Number(product.price),
@@ -609,10 +795,12 @@ export async function getAnuncioDetalhe(env, productId, channel) {
       active: !!product.active, digital: !!product.digital,
     },
     channel,
+    channelInfo: info,
     listing: listingShape(existing),
     data: defaultListingData(product, channel, existing),
     photos: photos.map((p) => ({ display: p.display, public: !!p.publicUrl })),
-    connection: channel === "mercadolivre" ? await mlConnectionStatus(env) : null,
+    connection,
+    sellerUrl: info.sellerUrl,
     olxUrl: OLX_ANUNCIAR_URL,
   };
 }
@@ -627,10 +815,10 @@ function cleanListingData(data, channel) {
     }
   }
   return {
-    title: clean(data.title, channel === "olx" ? 90 : 120),
+    title: clean(data.title, 250),
     description: cleanText(data.description, 6000),
     price: money(data.price),
-    category_id: clean(data.category_id, 40),
+    category_id: clean(data.category_id, 80),
     category_name: clean(data.category_name, 200),
     condition: data.condition === "used" ? "used" : "new",
     brand: clean(data.brand, 80),
@@ -648,6 +836,7 @@ function cleanListingData(data, channel) {
     length: Math.max(0, Math.min(1000, Number(data.length) || 0)),
     attributes: attrs,
     url: clean(data.url, 500),
+    external_id: clean(data.external_id, 120),
     expires_at: /^\d{4}-\d{2}-\d{2}$/.test(clean(data.expires_at, 10)) ? clean(data.expires_at, 10) : "",
   };
 }
@@ -658,6 +847,16 @@ export async function saveListingDraft(env, productId, channel, rawData, statusO
   if (!product) return { error: "produto_nao_encontrado" };
   const existing = await getListing(env, productId, channel);
   const data = cleanListingData(rawData || {}, channel);
+  const externalId = data.external_id || (existing ? existing.external_id : "");
+  if (externalId) {
+    const other = await env.DB.prepare(
+      `SELECT product_id FROM marketplace_listings
+       WHERE channel = ? AND external_id = ? AND product_id <> ?`
+    ).bind(channel, externalId, productId).first();
+    if (other) {
+      return { error: "Esse código de anúncio já está ligado a outro produto neste canal." };
+    }
+  }
   const now = nowIso();
   const id = existing ? existing.id
     : channel + "-" + productId + "-" + Date.now().toString(36);
@@ -671,6 +870,7 @@ export async function saveListingDraft(env, productId, channel, rawData, statusO
       created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(product_id, channel) DO UPDATE SET
+       external_id = excluded.external_id,
        status = excluded.status, title = excluded.title,
        description = excluded.description, price = excluded.price,
        url = CASE WHEN excluded.url <> '' THEN excluded.url ELSE marketplace_listings.url END,
@@ -683,7 +883,7 @@ export async function saveListingDraft(env, productId, channel, rawData, statusO
        length = excluded.length, attributes_json = excluded.attributes_json,
        expires_at = excluded.expires_at, updated_at = excluded.updated_at`
   ).bind(
-    id, productId, channel, existing ? existing.external_id : "", status,
+    id, productId, channel, externalId, status,
     data.title, data.description, data.price, data.url,
     data.category_id, data.category_name, data.condition, data.brand, data.model,
     data.gtin, data.gtin_exempt ? 1 : 0, data.listing_type, data.shipping_mode,
@@ -731,46 +931,96 @@ export async function addNotice(env, canal, titulo, mensagem) {
   }
 }
 
-/* ================= OLX assistido ================= */
+/* ================= Canais assistidos / status manual =================
+   Vale para OLX, Facebook, Enjoei e também para os canais que
+   dependem de aprovação (Magalu, Americanas, Casas Bahia, TikTok
+   Shop, Shein, KaBuM, Carrefour) enquanto não houver credencial:
+   o painel prepara, ele publica no site oficial e guarda link/ID/
+   status aqui. Vendido baixa estoque uma única vez por chave. */
 
-export async function olxSetStatus(env, productId, rawData, status) {
-  const saved = await saveListingDraft(env, productId, "olx", rawData);
-  if (saved.error) return saved;
-  const data = saved.data;
-  if (status === "publicado") {
-    if (!/^https:\/\/(www\.)?olx\.com\.br\//.test(data.url)) {
-      return { error: "Cole o link do anúncio publicado na OLX (começa com https://www.olx.com.br/)." };
-    }
-    await setListingFields(env, productId, "olx", {
-      status, url: data.url, published_at: nowIso(), last_error: "",
-    });
-  } else if (["pausado", "encerrado", "rascunho"].includes(status)) {
-    await setListingFields(env, productId, "olx", { status, last_error: "" });
-  } else return { error: "status_invalido" };
-  return { ok: true, listing: listingShape(await getListing(env, productId, "olx")) };
+export function validChannelUrl(channel, url) {
+  const info = channelInfo(channel);
+  if (!info || !url) return false;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:") return false;
+    const host = u.hostname.toLowerCase();
+    return info.domains.some((d) => host === d || host.endsWith("." + d));
+  } catch { return false; }
 }
 
-/* Marcar vendido na OLX: baixa uma única vez por chave da venda.
+export async function channelSetStatus(env, productId, channel, rawData, status) {
+  if (!isChannel(channel)) return { error: "canal_invalido" };
+  const info = channelInfo(channel);
+  const saved = await saveListingDraft(env, productId, channel, rawData);
+  if (saved.error) return saved;
+  const data = saved.data;
+  const existing = await getListing(env, productId, channel);
+  if (status === "publicado") {
+    const product = await getProduct(env, productId);
+    const photos = await productPhotos(env, product);
+    const errors = validateListingData(product, channel, data, photos, { assistido: true });
+    if (errors.length) return { error: errors.join(" "), errors };
+    const url = data.url || (existing && existing.url) || "";
+    const externalId = data.external_id || (existing && existing.external_id) || "";
+    if (!url && !externalId) {
+      return { error: "Cole o link do anúncio publicado em " + info.name + " (ou informe o código do anúncio) para guardar como publicado." };
+    }
+    if (url && !validChannelUrl(channel, url)) {
+      return { error: "Esse link não parece ser de " + info.name + " (" + info.domains.join(", ") + "). Confira e cole o link do anúncio." };
+    }
+    await setListingFields(env, productId, channel, {
+      status, url, external_id: externalId,
+      published_at: (existing && existing.published_at) || nowIso(), last_error: "",
+      pause_reason: "",
+    });
+  } else if (["pausado", "encerrado", "rascunho"].includes(status)) {
+    await setListingFields(env, productId, channel, {
+      status, last_error: "",
+      pause_reason: status === "pausado" ? "manual" : "",
+    });
+  } else return { error: "status_invalido" };
+  return { ok: true, listing: listingShape(await getListing(env, productId, channel)) };
+}
+
+export async function olxSetStatus(env, productId, rawData, status) {
+  if (status === "publicado") {
+    const url = clean(rawData && rawData.url, 500);
+    if (!/^https:\/\/(www\.)?olx\.com\.br\//.test(url)) {
+      // Mantém o rascunho salvo, como antes, e pede o link certo.
+      await saveListingDraft(env, productId, "olx", rawData).catch(() => {});
+      return { error: "Cole o link do anúncio publicado na OLX (começa com https://www.olx.com.br/)." };
+    }
+  }
+  return channelSetStatus(env, productId, "olx", rawData, status);
+}
+
+/* Marcar vendido num canal: baixa uma única vez por chave da venda.
    Clique duplo/reenvio com a mesma chave devolve o pedido já criado
-   sem baixar de novo. */
-export async function olxMarkSold(env, productId, { qty, price, idempotencyKey, cliente } = {}) {
+   sem baixar de novo. Venda maior que o estoque é recusada sem
+   baixa parcial nem pedido órfão. */
+export async function channelMarkSold(env, productId, channel,
+  { qty, price, idempotencyKey, cliente } = {}) {
   await ensureAnunciosTables(env);
+  if (!isChannel(channel)) return { error: "canal_invalido" };
+  const info = channelInfo(channel);
   const product = await getProduct(env, productId);
   if (!product) return { error: "produto_nao_encontrado" };
+  if (product.digital) return { error: "Produto digital fica fora desta etapa." };
   const quantity = int(qty, 0, 100000);
   if (quantity < 1) return { error: "Quantidade vendida inválida." };
   const key = clean(idempotencyKey, 80).replace(/[^A-Za-z0-9_-]/g, "");
   if (!key) return { error: "Falta a chave desta venda. Feche e abra o popup de novo." };
-  const ref = "OLX-" + key;
+  const ref = info.prefix + "-" + key;
   const existingOrder = await env.DB.prepare(
     "SELECT * FROM orders WHERE external_reference = ?"
   ).bind(ref).first();
   if (existingOrder) {
     return { ok: true, duplicate: true, ref, stock: Number(product.stock) };
   }
-  const listing = await getListing(env, productId, "olx");
+  const listing = await getListing(env, productId, channel);
   if (!listing || !["publicado", "pausado"].includes(listing.status)) {
-    return { error: "Primeiro guarde o anúncio da OLX como publicado (com o link)." };
+    return { error: "Primeiro guarde o anúncio de " + info.name + " como publicado (com link ou código)." };
   }
   const unitPrice = money(price || listing.price || product.price);
   if (!(unitPrice > 0)) return { error: "Preço da venda inválido." };
@@ -781,12 +1031,15 @@ export async function olxMarkSold(env, productId, { qty, price, idempotencyKey, 
      (external_reference, status, total, frete, items_json, cliente_json, payment_id,
       stock_decremented, origem, motivo, payment_method, payment_details_json,
       email_sent, created_at, updated_at)
-     VALUES (?, 'baixado', ?, 0, ?, ?, ?, 1, 'olx', ?, 'OLX', ?, 0, ?, ?)`
+     VALUES (?, 'baixado', ?, 0, ?, ?, ?, 1, ?, ?, ?, ?, 0, ?, ?)`
   ).bind(
     ref, money(unitPrice * quantity), JSON.stringify(items),
     JSON.stringify({ nome: clean(cliente, 120) }),
-    listing.url || "", "Venda pela OLX — " + product.name,
-    JSON.stringify({ canal: "olx", anuncio: listing.url || "" }), now, now
+    listing.external_id || listing.url || "",
+    channel, "Venda por " + info.name + " — " + product.name,
+    info.name,
+    JSON.stringify({ canal: channel, anuncio: listing.url || "", external_id: listing.external_id || "" }),
+    now, now
   ).run();
   if (!inserted.meta || !inserted.meta.changes) {
     const fresh = await getProduct(env, productId);
@@ -802,17 +1055,23 @@ export async function olxMarkSold(env, productId, { qty, price, idempotencyKey, 
     return { error: "Estoque insuficiente: tem " + Number(product.stock) + " e a venda é de " + quantity + "." };
   }
   const remaining = Number(product.stock) - quantity;
-  await setListingFields(env, productId, "olx", {
+  await setListingFields(env, productId, channel, {
     sold_qty: Number(listing.sold_qty || 0) + quantity,
     status: remaining <= 0 ? "vendido" : listing.status,
     last_error: "",
   });
-  await addNotice(env, "OLX", "🛒 Venda na OLX: " + product.name,
-    quantity + "x " + product.name + " vendido(s) na OLX. Estoque baixado uma vez (restam " +
-    remaining + "). Confira/pausa o anúncio no Mercado Livre e no site se zerou.");
-  // Estoque mudou: sincroniza o Mercado Livre (se ligado), sem travar a venda.
-  await syncMlStock(env, [product.id]).catch(() => {});
+  await addNotice(env, info.name, "🛒 Venda em " + info.name + ": " + product.name,
+    quantity + "x " + product.name + " vendido(s) em " + info.name + ". Estoque baixado uma vez (restam " +
+    remaining + ")." + (remaining <= 0
+      ? " Zerou: pause/encerre este produto nos outros canais e confira o site."
+      : " Confira os outros canais se precisar ajustar."));
+  // Estoque mudou: sincroniza os canais automáticos ligados, sem travar a venda.
+  await syncMarketplaceStock(env, [product.id]).catch(() => {});
   return { ok: true, ref, stock: remaining, saiuDaVenda: remaining <= 0 };
+}
+
+export async function olxMarkSold(env, productId, options = {}) {
+  return channelMarkSold(env, productId, "olx", options);
 }
 
 /* ================= Mercado Livre: categoria/atributos ================= */
@@ -1231,7 +1490,7 @@ export async function processMlOrder(env, order, deps = {}) {
       await returnItems(env, oldItems);
       await addNotice(env, "Mercado Livre", "↩️ Venda cancelada no Mercado Livre",
         "Pedido " + order.id + " cancelado: itens devolvidos ao estoque uma única vez.");
-      await syncMlStock(env, oldItems.map((i) => i.productId).filter(Boolean), deps).catch(() => {});
+      await syncMarketplaceStock(env, oldItems.map((i) => i.productId).filter(Boolean), deps).catch(() => {});
       return { ok: true, ref, devolveu: true };
     }
     return { ok: true, ref, duplicate: true };
@@ -1249,7 +1508,7 @@ async function afterMlSale(env, ref, items, unmapped, total, cliente, deps) {
       "Pedido " + ref + ": " + nomes + ". Não baixei estoque porque o anúncio não está ligado a um produto. Ligue na guia Anúncios e confira o estoque.");
   } else {
     await addNotice(env, "Mercado Livre", "🛒 Venda no Mercado Livre: " + nomes,
-      "Pedido " + ref + " pago. Estoque baixado uma única vez. Se zerou, pause/encerre na OLX e confira o site.");
+      "Pedido " + ref + " pago. Estoque baixado uma única vez. Se zerou, pause/encerre nos outros canais e confira o site.");
     // E-mail uma vez só (trava email_sent), se o Resend estiver ligado.
     try {
       const claim = await env.DB.prepare(
@@ -1266,7 +1525,7 @@ async function afterMlSale(env, ref, items, unmapped, total, cliente, deps) {
         }
       }
     } catch {}
-    await syncMlStock(env, items.map((i) => i.productId).filter(Boolean), deps).catch(() => {});
+    await syncMarketplaceStock(env, items.map((i) => i.productId).filter(Boolean), deps).catch(() => {});
   }
 }
 
@@ -1333,4 +1592,1238 @@ export async function processMlNotification(env, body, deps = {}) {
     ).bind(clean(err.message, 300), nowIso(), eventId).run().catch(() => {});
     throw err;
   }
+}
+
+/* ================= Pedidos automáticos (Shopee/Amazon) =================
+   Mesmo desenho do Mercado Livre: pedido entra uma vez, baixa uma
+   vez, cancelamento devolve uma vez, sem vínculo gera aviso sem
+   baixar. A fonte é sempre a API oficial (reconciliação/webhook
+   só dispara a busca; nunca confia só no corpo da notificação). */
+
+async function mapChannelOrderItems(env, channel, rawItems) {
+  const items = [];
+  const unmapped = [];
+  for (const entry of rawItems || []) {
+    const qty = Math.max(1, Math.trunc(Number(entry.qty) || 1));
+    let product = null;
+    if (entry.external_id) {
+      product = await env.DB.prepare(
+        `SELECT p.* FROM marketplace_listings l JOIN products p ON p.id = l.product_id
+         WHERE l.channel = ? AND l.external_id = ?`
+      ).bind(channel, String(entry.external_id)).first() || null;
+    }
+    if (!product && entry.sku) {
+      product = await env.DB.prepare(
+        "SELECT * FROM products WHERE id = ? OR server_id = ?"
+      ).bind(String(entry.sku), String(entry.sku)).first() || null;
+    }
+    if (!product) unmapped.push(clean(entry.name || entry.external_id || entry.sku, 120));
+    items.push({
+      id: product ? product.server_id : String(entry.external_id || entry.sku || ""),
+      productId: product ? product.id : "",
+      qty, name: clean(entry.name || (product && product.name) || entry.external_id, 160),
+      price: money(entry.price),
+      external_id: String(entry.external_id || ""),
+    });
+  }
+  return { items, unmapped };
+}
+
+export async function processMarketplaceOrder(env, channel, order, deps = {}) {
+  await ensureAnunciosTables(env);
+  const info = channelInfo(channel);
+  if (!info || !order || !order.id) return { error: "pedido_invalido" };
+  const ref = info.prefix + "-" + clean(order.id, 80).replace(/[^A-Za-z0-9_-]/g, "");
+  const { items, unmapped } = await mapChannelOrderItems(env, channel, order.items);
+  const cliente = {
+    nome: clean(order.cliente && order.cliente.nome, 120),
+    email: clean(order.cliente && order.cliente.email, 120),
+  };
+  const total = money(order.total || items.reduce((s, i) => s + i.price * i.qty, 0));
+  const paid = !!order.paid;
+  const cancelled = !!order.cancelled;
+  const now = nowIso();
+  const existing = await env.DB.prepare(
+    "SELECT * FROM orders WHERE external_reference = ?"
+  ).bind(ref).first();
+
+  const afterSale = async () => {
+    const nomes = items.map((i) => i.qty + "x " + i.name).join(", ");
+    if (unmapped.length) {
+      await addNotice(env, info.name, "⚠️ Venda em " + info.name + " sem vínculo no painel",
+        "Pedido " + ref + ": " + nomes + ". Não baixei estoque porque o anúncio não está ligado a um produto. Ligue na guia Anúncios e confira o estoque.");
+      return;
+    }
+    await addNotice(env, info.name, "🛒 Venda em " + info.name + ": " + nomes,
+      "Pedido " + ref + " pago. Estoque baixado uma única vez. Se zerou, pause/encerre nos outros canais e confira o site.");
+    try {
+      const claim = await env.DB.prepare(
+        "UPDATE orders SET email_sent = 1 WHERE external_reference = ? AND email_sent = 0"
+      ).bind(ref).run();
+      if (claim.meta && claim.meta.changes) {
+        const sent = await sendMarketplaceEmail(env, { canal: info.name, ref, total, items, cliente });
+        if (!sent.ok) {
+          await env.DB.prepare(
+            "UPDATE orders SET email_sent = 0 WHERE external_reference = ?"
+          ).bind(ref).run();
+        }
+      }
+    } catch {}
+    if (!deps.skipSync) {
+      await syncMarketplaceStock(env, items.map((i) => i.productId).filter(Boolean), deps).catch(() => {});
+    }
+  };
+
+  if (!existing) {
+    const status = paid ? "baixado" : cancelled ? "cancelado" : "aguardando_pagamento";
+    const inserted = await env.DB.prepare(
+      `INSERT OR IGNORE INTO orders
+       (external_reference, status, total, frete, items_json, cliente_json, payment_id,
+        stock_decremented, origem, motivo, payment_method, payment_details_json,
+        email_sent, created_at, updated_at)
+       VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+    ).bind(
+      ref, status, total, JSON.stringify(items), JSON.stringify(cliente),
+      String(order.id), paid && !unmapped.length ? 1 : 0,
+      channel, "Venda por " + info.name + " — pedido " + order.id,
+      info.name,
+      JSON.stringify({ canal: channel, status_canal: clean(order.rawStatus, 60) }),
+      clean(order.createdAt, 40) || now, now
+    ).run();
+    if (inserted.meta && inserted.meta.changes && paid && !unmapped.length) {
+      await decrementItems(env, items);
+    }
+    if (paid && inserted.meta && inserted.meta.changes) await afterSale();
+    return { ok: true, ref, duplicate: !(inserted.meta && inserted.meta.changes) };
+  }
+
+  if (paid && !existing.stock_decremented && !unmapped.length) {
+    const claim = await env.DB.prepare(
+      `UPDATE orders SET status = 'baixado', stock_decremented = 1, total = ?,
+         items_json = ?, cliente_json = ?, updated_at = ?
+       WHERE external_reference = ? AND stock_decremented = 0`
+    ).bind(total, JSON.stringify(items), JSON.stringify(cliente), now, ref).run();
+    if (claim.meta && claim.meta.changes) {
+      await decrementItems(env, items);
+      await afterSale();
+      return { ok: true, ref, baixou: true };
+    }
+    return { ok: true, ref, duplicate: true };
+  }
+  if (cancelled && existing.stock_decremented) {
+    const claim = await env.DB.prepare(
+      `UPDATE orders SET status = 'cancelado', stock_decremented = 0, updated_at = ?
+       WHERE external_reference = ? AND stock_decremented = 1`
+    ).bind(now, ref).run();
+    if (claim.meta && claim.meta.changes) {
+      const oldItems = safeJson(existing.items_json, []);
+      await returnItems(env, oldItems);
+      await addNotice(env, info.name, "↩️ Venda cancelada em " + info.name,
+        "Pedido " + order.id + " cancelado: itens devolvidos ao estoque uma única vez.");
+      if (!deps.skipSync) {
+        await syncMarketplaceStock(env, oldItems.map((i) => i.productId).filter(Boolean), deps).catch(() => {});
+      }
+      return { ok: true, ref, devolveu: true };
+    }
+    return { ok: true, ref, duplicate: true };
+  }
+  await env.DB.prepare(
+    "UPDATE orders SET total = ?, updated_at = ? WHERE external_reference = ?"
+  ).bind(total, now, ref).run();
+  return { ok: true, ref, duplicate: true };
+}
+
+/* ================= Shopee Open Platform (oficial) =================
+   Assinatura HMAC-SHA256 com a partner_key; tokens criptografados
+   no D1 (linha id=2). Sem SHOPEE_PARTNER_ID/SHOPEE_PARTNER_KEY ou
+   sem autorização da loja, a tela mostra ligação pendente e o
+   popup continua utilizável no modo assistido. */
+
+export function shopeeConfig(env) {
+  const partnerId = String((env && env.SHOPEE_PARTNER_ID) || "").trim();
+  const partnerKey = String((env && env.SHOPEE_PARTNER_KEY) || "").trim();
+  const redirectUri = String((env && env.SHOPEE_REDIRECT_URI) || "").trim() ||
+    SITE + "/api/anuncios?acao=shopee-callback";
+  const apiHost = String((env && env.SHOPEE_API_HOST) || "").trim().replace(/\/$/, "") ||
+    "https://openplatform.shopee.com.br";
+  const authHost = String((env && env.SHOPEE_AUTH_HOST) || "").trim().replace(/\/$/, "") ||
+    "https://open.shopee.com.br";
+  return { partnerId, partnerKey, redirectUri, apiHost, authHost,
+    configured: !!(partnerId && partnerKey) };
+}
+
+export async function shopeeSign(partnerKey, base) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(partnerKey),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(base));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function shopeeConnectionStatus(env) {
+  const cfg = shopeeConfig(env);
+  let row = null;
+  try {
+    await ensureAnunciosTables(env);
+    row = await env.DB.prepare(
+      "SELECT seller_id, nickname, status, last_error, connected_at, token_expires_at FROM marketplace_connection WHERE id = 2"
+    ).first();
+  } catch {}
+  const connected = !!(row && row.seller_id && row.status === "conectado");
+  return {
+    configured: cfg.configured,
+    connected,
+    sellerId: connected ? row.seller_id : "",
+    shopId: connected ? row.seller_id : "",
+    nickname: connected ? row.nickname : "",
+    status: !cfg.configured ? "pendente_configuracao"
+      : connected ? "conectado" : "pendente_autorizacao",
+    lastError: (row && row.last_error) || "",
+    connectedAt: (row && row.connected_at) || "",
+    redirectUri: cfg.redirectUri,
+    webhookUrl: SITE + "/api/marketplace-webhook?canal=shopee",
+  };
+}
+
+export async function createShopeeOAuthStart(env) {
+  const cfg = shopeeConfig(env);
+  if (!cfg.configured) return { error: "shopee_nao_configurado" };
+  await ensureAnunciosTables(env);
+  const state = randomToken(24);
+  await env.DB.prepare(
+    "DELETE FROM marketplace_oauth_states WHERE expires_at < ?"
+  ).bind(nowIso()).run();
+  await env.DB.prepare(
+    `INSERT INTO marketplace_oauth_states (state_hash, code_verifier_enc, expires_at, created_at)
+     VALUES (?, ?, ?, ?)`
+  ).bind(
+    await sha256Hex(state),
+    await encryptSecret(env, JSON.stringify({ channel: "shopee" })),
+    new Date(Date.now() + 10 * 60 * 1000).toISOString(), nowIso()
+  ).run();
+  const timestamp = Math.floor(Date.now() / 1000);
+  const path = "/api/v2/shop/auth_partner";
+  const sign = await shopeeSign(cfg.partnerKey, cfg.partnerId + path + timestamp);
+  const redirect = new URL(cfg.redirectUri);
+  redirect.searchParams.set("state", state);
+  const url = new URL(cfg.authHost + "/auth");
+  url.searchParams.set("partner_id", cfg.partnerId);
+  url.searchParams.set("timestamp", String(timestamp));
+  url.searchParams.set("sign", sign);
+  url.searchParams.set("redirect", redirect.toString());
+  return { url: url.toString() };
+}
+
+async function shopeePublicFetch(env, path, body, deps = {}) {
+  const cfg = shopeeConfig(env);
+  const fetchImpl = deps.fetchImpl || fetch;
+  const timestamp = Math.floor(Date.now() / 1000);
+  const sign = await shopeeSign(cfg.partnerKey, cfg.partnerId + path + timestamp);
+  const url = new URL(cfg.apiHost + path);
+  url.searchParams.set("partner_id", cfg.partnerId);
+  url.searchParams.set("timestamp", String(timestamp));
+  url.searchParams.set("sign", sign);
+  const res = await fetchImpl(url.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body || {}),
+    signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) {
+    throw new Error("Shopee recusou: " + clean(data.message || data.error || res.status, 240));
+  }
+  return data;
+}
+
+async function saveShopeeTokens(env, tokenData, shopId) {
+  const now = nowIso();
+  const expires = new Date(Date.now() + (Number(tokenData.expire_in) || 14400) * 1000).toISOString();
+  await env.DB.prepare(
+    `INSERT INTO marketplace_connection
+     (id, channel, seller_id, nickname, access_token_enc, refresh_token_enc,
+      token_expires_at, scope, status, last_error, refresh_claim, connected_at, updated_at)
+     VALUES (2, 'shopee', ?, '', ?, ?, ?, '', 'conectado', '', '', ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       channel = 'shopee', seller_id = excluded.seller_id,
+       access_token_enc = excluded.access_token_enc,
+       refresh_token_enc = excluded.refresh_token_enc,
+       token_expires_at = excluded.token_expires_at,
+       status = 'conectado', last_error = '', refresh_claim = '',
+       connected_at = CASE WHEN marketplace_connection.connected_at = ''
+         THEN excluded.connected_at ELSE marketplace_connection.connected_at END,
+       updated_at = excluded.updated_at`
+  ).bind(
+    String(shopId), await encryptSecret(env, tokenData.access_token),
+    await encryptSecret(env, tokenData.refresh_token || ""), expires, now, now
+  ).run();
+}
+
+export async function handleShopeeCallback(env, url, deps = {}) {
+  const cfg = shopeeConfig(env);
+  if (!cfg.configured) return { error: "shopee_nao_configurado" };
+  await ensureAnunciosTables(env);
+  const code = clean(url.searchParams.get("code"), 300);
+  const shopId = clean(url.searchParams.get("shop_id"), 40);
+  const state = clean(url.searchParams.get("state"), 200);
+  if (!code || !shopId || !state) return { error: "shopee_callback_incompleto" };
+  const stateHash = await sha256Hex(state);
+  const row = await env.DB.prepare(
+    "SELECT * FROM marketplace_oauth_states WHERE state_hash = ?"
+  ).bind(stateHash).first();
+  await env.DB.prepare(
+    "DELETE FROM marketplace_oauth_states WHERE state_hash = ?"
+  ).bind(stateHash).run();
+  if (!row || row.expires_at < nowIso()) return { error: "shopee_estado_expirado" };
+  const stateData = safeJson(await decryptSecret(env, row.code_verifier_enc), {});
+  if (stateData.channel !== "shopee") return { error: "shopee_estado_invalido" };
+  const tokenData = await shopeePublicFetch(env, "/api/v2/auth/token/get", {
+    code, shop_id: Number(shopId), partner_id: Number(cfg.partnerId),
+  }, deps);
+  if (!tokenData.access_token) throw new Error("Shopee não devolveu token de acesso.");
+  await saveShopeeTokens(env, tokenData, shopId);
+  await addNotice(env, "Shopee", "✅ Loja da Shopee ligada ao painel",
+    "A loja " + shopId + " foi autorizada. Agora dá para anunciar um produto por vez pelo botão Shopee.");
+  return { ok: true, shopId };
+}
+
+export async function disconnectShopee(env) {
+  await ensureAnunciosTables(env);
+  await env.DB.prepare(
+    `UPDATE marketplace_connection SET access_token_enc = '', refresh_token_enc = '',
+     seller_id = '', nickname = '', status = 'pendente', refresh_claim = '', updated_at = ?
+     WHERE id = 2`
+  ).bind(nowIso()).run();
+  return { ok: true };
+}
+
+async function shopeeAccess(env, deps = {}) {
+  await ensureAnunciosTables(env);
+  const cfg = shopeeConfig(env);
+  if (!cfg.configured) throw new Error("Shopee ainda não configurada no servidor (faltam SHOPEE_PARTNER_ID e SHOPEE_PARTNER_KEY no Cloudflare).");
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const row = await env.DB.prepare(
+      "SELECT * FROM marketplace_connection WHERE id = 2"
+    ).first();
+    if (!row || !row.access_token_enc || row.status !== "conectado" || !row.seller_id) {
+      throw new Error("Conta da Shopee ainda não ligada. Toque em Ligar conta da Shopee e autorize a loja.");
+    }
+    const expiresSoon = !row.token_expires_at ||
+      new Date(row.token_expires_at).getTime() < Date.now() + 5 * 60 * 1000;
+    if (!expiresSoon) {
+      return { token: await decryptSecret(env, row.access_token_enc), shopId: row.seller_id };
+    }
+    const claim = randomToken(12);
+    const claimed = await env.DB.prepare(
+      `UPDATE marketplace_connection SET refresh_claim = ?
+       WHERE id = 2 AND (refresh_claim = '' OR updated_at < ?)`
+    ).bind(claim, new Date(Date.now() - 60 * 1000).toISOString()).run();
+    if (!claimed.meta || !claimed.meta.changes) {
+      await new Promise((r) => setTimeout(r, 700));
+      continue;
+    }
+    try {
+      const refresh = await decryptSecret(env, row.refresh_token_enc);
+      if (!refresh) throw new Error("Shopee sem refresh token: ligue a conta de novo.");
+      const tokenData = await shopeePublicFetch(env, "/api/v2/auth/access_token/get", {
+        refresh_token: refresh, partner_id: Number(cfg.partnerId),
+        shop_id: Number(row.seller_id),
+      }, deps);
+      if (!tokenData.access_token) throw new Error("Shopee não renovou o token.");
+      await saveShopeeTokens(env, tokenData, row.seller_id);
+      return { token: tokenData.access_token, shopId: row.seller_id };
+    } catch (err) {
+      await env.DB.prepare(
+        `UPDATE marketplace_connection SET refresh_claim = '', last_error = ?, updated_at = ?
+         WHERE id = 2`
+      ).bind(clean(err.message, 240), nowIso()).run();
+      throw err;
+    }
+  }
+  throw new Error("Shopee renovando a ligação: tente de novo em instantes.");
+}
+
+async function shopeeFetch(env, path, options = {}, deps = {}) {
+  const cfg = shopeeConfig(env);
+  const fetchImpl = deps.fetchImpl || fetch;
+  const access = deps.accessToken
+    ? { token: deps.accessToken, shopId: deps.shopId || "" }
+    : await shopeeAccess(env, deps);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const sign = await shopeeSign(cfg.partnerKey,
+    cfg.partnerId + path + timestamp + access.token + access.shopId);
+  const url = new URL(cfg.apiHost + path);
+  url.searchParams.set("partner_id", cfg.partnerId);
+  url.searchParams.set("timestamp", String(timestamp));
+  url.searchParams.set("access_token", access.token);
+  url.searchParams.set("shop_id", String(access.shopId));
+  url.searchParams.set("sign", sign);
+  for (const [k, v] of Object.entries(options.query || {})) {
+    if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+  }
+  const res = await fetchImpl(url.toString(), {
+    method: options.method || "GET",
+    headers: {
+      Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) {
+    const err = new Error("Shopee recusou: " + clean(data.message || data.error || res.status, 300));
+    err.status = res.status; err.data = data;
+    throw err;
+  }
+  return data;
+}
+const shopeeResponse = (data) => (data && data.response) || data || {};
+
+export function buildShopeePayload(product, data, imageIds, logisticIds) {
+  const payload = {
+    original_price: money(data.price),
+    description: cleanText(data.description, 6000),
+    item_name: clean(data.title, 120),
+    item_status: "NORMAL",
+    dimension: {
+      package_length: Math.max(1, Math.round(Number(data.length))),
+      package_width: Math.max(1, Math.round(Number(data.width))),
+      package_height: Math.max(1, Math.round(Number(data.height))),
+    },
+    weight: Math.max(0.01, Number(data.weight) || 0.5),
+    logistic_info: (logisticIds || []).map((id) => ({
+      logistic_id: Number(id), enabled: true,
+    })),
+    category_id: Number(data.category_id),
+    image: { image_id_list: imageIds || [] },
+    condition: data.condition === "used" ? "USED" : "NEW",
+    brand: { brand_id: 0, original_brand_name: clean(data.brand, 80) },
+    item_sku: product.id,
+    seller_stock: [{ stock: Math.max(0, Math.trunc(Number(product.stock))) }],
+  };
+  if (data.gtin && !data.gtin_exempt) payload.gtin_code = clean(data.gtin, 20);
+  const attrs = [];
+  for (const [k, v] of Object.entries(data.attributes || {})) {
+    if (/^\d+$/.test(k) && v) {
+      attrs.push({ attribute_id: Number(k),
+        attribute_value_list: [{ original_value_name: String(v) }] });
+    }
+  }
+  if (attrs.length) payload.attribute_list = attrs;
+  return payload;
+}
+
+export async function shopeePublishOrUpdate(env, productId, rawData, deps = {}) {
+  await ensureAnunciosTables(env);
+  const product = await getProduct(env, productId);
+  if (!product) return { error: "produto_nao_encontrado" };
+  const saved = await saveListingDraft(env, productId, "shopee", rawData);
+  if (saved.error) return saved;
+  const data = saved.data;
+  const photos = await productPhotos(env, product);
+  const errors = validateListingData(product, "shopee", data, photos);
+  if (errors.length) return { error: errors.join(" "), errors };
+  const existing = await getListing(env, productId, "shopee");
+  try {
+    const status = await shopeeConnectionStatus(env);
+    if (!status.connected && !deps.accessToken) {
+      throw new Error("Conta da Shopee ainda não ligada. O rascunho ficou guardado; ligue a loja ou publique pelo modo assistido.");
+    }
+    if (existing && existing.external_id && existing.status !== "encerrado") {
+      const itemId = Number(existing.external_id);
+      await shopeeFetch(env, "/api/v2/product/update_price", {
+        method: "POST",
+        body: { item_id: itemId, price_list: [{ model_id: 0, original_price: money(data.price) }] },
+      }, deps);
+      await shopeeFetch(env, "/api/v2/product/update_stock", {
+        method: "POST",
+        body: { item_id: itemId,
+          stock_list: [{ model_id: 0, seller_stock: [{ stock: Math.max(0, Math.trunc(Number(product.stock))) }] }] },
+      }, deps);
+      if (existing.status !== "pausado") {
+        await shopeeFetch(env, "/api/v2/product/unlist_item", {
+          method: "POST",
+          body: { item_list: [{ item_id: itemId, unlist: false }] },
+        }, deps).catch(() => {});
+      }
+      await setListingFields(env, productId, "shopee", {
+        status: existing.status === "pausado" ? "pausado" : "publicado",
+        price: money(data.price), title: clean(data.title, 200), last_error: "",
+        published_at: existing.published_at || nowIso(),
+      });
+      return { ok: true, listing: listingShape(await getListing(env, productId, "shopee")) };
+    }
+    // Novo item: sobe fotos públicas, confere canais de envio e cria.
+    const publicUrls = photos.filter((p) => p.publicUrl).map((p) => p.publicUrl).slice(0, 9);
+    const upload = shopeeResponse(await shopeeFetch(env,
+      "/api/v2/media_space/upload_image_by_url", {
+        method: "POST", body: { image_url_list: publicUrls },
+      }, deps));
+    const imageIds = (upload.image_info_list || [])
+      .map((i) => i.image_id).filter(Boolean);
+    if (!imageIds.length) throw new Error("Shopee não aceitou as fotos do produto.");
+    const logistics = shopeeResponse(await shopeeFetch(env,
+      "/api/v2/logistics/get_channel_list", {}, deps));
+    const logisticIds = (logistics.logistics_channel_list || [])
+      .filter((c) => c.enabled)
+      .map((c) => c.logistics_channel_id).filter(Boolean);
+    if (!logisticIds.length) {
+      throw new Error("Nenhum canal de envio ativo na loja da Shopee. Ative na Central do Vendedor e tente de novo.");
+    }
+    const created = shopeeResponse(await shopeeFetch(env, "/api/v2/product/add_item", {
+      method: "POST",
+      body: buildShopeePayload(product, data, imageIds, logisticIds),
+    }, deps));
+    const itemId = String(created.item_id || "");
+    if (!itemId) throw new Error("Shopee não devolveu o código do anúncio criado.");
+    const shopId = status.shopId || deps.shopId || "";
+    await setListingFields(env, productId, "shopee", {
+      external_id: itemId, status: "publicado",
+      url: shopId ? "https://shopee.com.br/product/" + shopId + "/" + itemId : "",
+      price: money(data.price), title: clean(data.title, 200),
+      published_at: nowIso(), pause_reason: "", last_error: "",
+    });
+    return { ok: true, listing: listingShape(await getListing(env, productId, "shopee")) };
+  } catch (err) {
+    await setListingFields(env, productId, "shopee", {
+      last_error: clean(err.message, 400),
+    }).catch(() => {});
+    return { error: clean(err.message, 500) };
+  }
+}
+
+export async function shopeeSetStatus(env, productId, action, deps = {}) {
+  await ensureAnunciosTables(env);
+  const existing = await getListing(env, productId, "shopee");
+  if (!existing || !existing.external_id) {
+    return { error: "Este produto ainda não tem anúncio automático na Shopee. Use Publicar ou guarde o link no modo assistido." };
+  }
+  const itemId = Number(existing.external_id);
+  try {
+    if (action === "pausar") {
+      await shopeeFetch(env, "/api/v2/product/unlist_item", {
+        method: "POST", body: { item_list: [{ item_id: itemId, unlist: true }] },
+      }, deps);
+      await setListingFields(env, productId, "shopee", {
+        status: "pausado", pause_reason: "manual", last_error: "",
+      });
+    } else if (action === "reativar") {
+      const product = await getProduct(env, productId);
+      if (!product || !(Number(product.stock) > 0)) return { error: "Estoque zerado: reponha antes de reativar." };
+      await shopeeFetch(env, "/api/v2/product/unlist_item", {
+        method: "POST", body: { item_list: [{ item_id: itemId, unlist: false }] },
+      }, deps);
+      await setListingFields(env, productId, "shopee", {
+        status: "publicado", pause_reason: "", last_error: "",
+      });
+    } else if (action === "encerrar") {
+      try {
+        await shopeeFetch(env, "/api/v2/product/delete_item", {
+          method: "POST", body: { item_id: itemId },
+        }, deps);
+      } catch {
+        await shopeeFetch(env, "/api/v2/product/unlist_item", {
+          method: "POST", body: { item_list: [{ item_id: itemId, unlist: true }] },
+        }, deps);
+      }
+      await setListingFields(env, productId, "shopee", {
+        status: "encerrado", pause_reason: "", last_error: "",
+      });
+    } else return { error: "acao_invalida" };
+    return { ok: true, listing: listingShape(await getListing(env, productId, "shopee")) };
+  } catch (err) {
+    await setListingFields(env, productId, "shopee", { last_error: clean(err.message, 400) }).catch(() => {});
+    return { error: clean(err.message, 500) };
+  }
+}
+
+export async function shopeeListExisting(env, deps = {}) {
+  const status = await shopeeConnectionStatus(env);
+  if (!status.connected && !deps.accessToken) return { error: "Conta da Shopee ainda não ligada." };
+  const list = shopeeResponse(await shopeeFetch(env, "/api/v2/product/get_item_list", {
+    query: { offset: 0, page_size: 50, item_status: "NORMAL" },
+  }, deps));
+  const ids = (list.item || []).map((i) => i.item_id).filter(Boolean).slice(0, 50);
+  if (!ids.length) return { items: [] };
+  const info = shopeeResponse(await shopeeFetch(env, "/api/v2/product/get_item_base_info", {
+    query: { item_id_list: ids.join(",") },
+  }, deps));
+  const { results: linked } = await env.DB.prepare(
+    "SELECT product_id, external_id FROM marketplace_listings WHERE channel = 'shopee' AND external_id <> ''"
+  ).all();
+  const linkedMap = new Map((linked || []).map((l) => [l.external_id, l.product_id]));
+  return {
+    items: (info.item_list || []).map((item) => ({
+      id: String(item.item_id), title: clean(item.item_name, 160),
+      price: money(item.price_info && item.price_info[0] && item.price_info[0].current_price),
+      status: clean(item.item_status, 40),
+      available_quantity: Number(
+        item.stock_info_v2 && item.stock_info_v2.summary_info &&
+        item.stock_info_v2.summary_info.total_available_stock || 0),
+      seller_sku: clean(item.item_sku, 80),
+      linked_product_id: linkedMap.get(String(item.item_id)) || "",
+    })),
+  };
+}
+
+export async function shopeeLinkExisting(env, productId, externalId, deps = {}) {
+  await ensureAnunciosTables(env);
+  const product = await getProduct(env, productId);
+  if (!product) return { error: "produto_nao_encontrado" };
+  const id = clean(externalId, 40);
+  if (!/^\d+$/.test(id)) return { error: "Anúncio da Shopee inválido." };
+  const info = shopeeResponse(await shopeeFetch(env, "/api/v2/product/get_item_base_info", {
+    query: { item_id_list: id },
+  }, deps));
+  const item = (info.item_list || [])[0];
+  if (!item) return { error: "Não encontrei esse anúncio na sua loja da Shopee." };
+  const existing = await getListing(env, productId, "shopee");
+  if (!existing) {
+    await saveListingDraft(env, productId, "shopee",
+      defaultListingData(product, "shopee", null));
+  }
+  const saved = await saveListingDraft(env, productId, "shopee", {
+    ...defaultListingData(product, "shopee", await getListing(env, productId, "shopee")),
+    external_id: id,
+  });
+  if (saved.error) return saved;
+  await setListingFields(env, productId, "shopee", {
+    external_id: id,
+    status: item.item_status === "UNLIST" ? "pausado" : "publicado",
+    title: clean(item.item_name, 200),
+    price: money(item.price_info && item.price_info[0] && item.price_info[0].current_price),
+    published_at: nowIso(), last_error: "",
+  });
+  return { ok: true, listing: listingShape(await getListing(env, productId, "shopee")) };
+}
+
+export async function syncShopeeStock(env, productIds, deps = {}) {
+  try {
+    await ensureAnunciosTables(env);
+    const status = await shopeeConnectionStatus(env);
+    if (!status.connected && !deps.accessToken) return { skipped: true };
+    let sql = `SELECT l.*, p.stock FROM marketplace_listings l
+      JOIN products p ON p.id = l.product_id
+      WHERE l.channel = 'shopee' AND l.external_id <> ''
+        AND l.status IN ('publicado', 'pausado')`;
+    const binds = [];
+    if (Array.isArray(productIds) && productIds.length) {
+      sql += " AND l.product_id IN (" + productIds.map(() => "?").join(",") + ")";
+      binds.push(...productIds);
+    }
+    const { results } = await env.DB.prepare(sql).bind(...binds).all();
+    for (const listing of results || []) {
+      const stock = Math.max(0, Math.trunc(Number(listing.stock)));
+      const itemId = Number(listing.external_id);
+      if (!itemId) continue;
+      try {
+        await shopeeFetch(env, "/api/v2/product/update_stock", {
+          method: "POST",
+          body: { item_id: itemId,
+            stock_list: [{ model_id: 0, seller_stock: [{ stock }] }] },
+        }, deps);
+        if (stock <= 0 && listing.status === "publicado") {
+          await shopeeFetch(env, "/api/v2/product/unlist_item", {
+            method: "POST", body: { item_list: [{ item_id: itemId, unlist: true }] },
+          }, deps);
+          await setListingFields(env, listing.product_id, "shopee", {
+            status: "pausado", pause_reason: "estoque", last_error: "",
+          });
+        } else if (stock > 0 && listing.status === "pausado" &&
+                   listing.pause_reason === "estoque") {
+          await shopeeFetch(env, "/api/v2/product/unlist_item", {
+            method: "POST", body: { item_list: [{ item_id: itemId, unlist: false }] },
+          }, deps);
+          await setListingFields(env, listing.product_id, "shopee", {
+            status: "publicado", pause_reason: "", last_error: "",
+          });
+        }
+      } catch (err) {
+        await setListingFields(env, listing.product_id, "shopee", {
+          last_error: "Sincronizar estoque: " + clean(err.message, 300),
+        }).catch(() => {});
+      }
+    }
+    return { ok: true, total: (results || []).length };
+  } catch (err) {
+    console.error("anuncios: sincronizar estoque Shopee falhou", err);
+    return { error: clean(err.message, 240) };
+  }
+}
+
+function normalizeShopeeOrder(order) {
+  const status = clean(order.order_status, 40);
+  const paid = ["READY_TO_SHIP", "PROCESSED", "SHIPPED", "TO_CONFIRM_RECEIVE",
+    "COMPLETED", "INVOICE_PENDING"].includes(status);
+  return {
+    id: String(order.order_sn || ""),
+    paid,
+    cancelled: status === "CANCELLED",
+    rawStatus: status,
+    total: money(order.total_amount),
+    cliente: { nome: clean(order.buyer_username, 120) },
+    createdAt: order.create_time
+      ? new Date(Number(order.create_time) * 1000).toISOString() : "",
+    items: (order.item_list || []).map((item) => ({
+      external_id: String(item.item_id || ""),
+      sku: clean(item.item_sku, 80),
+      qty: Math.max(1, Math.trunc(Number(item.model_quantity_purchased) || 1)),
+      name: clean(item.item_name, 160),
+      price: money(item.model_discounted_price || item.model_original_price),
+    })),
+  };
+}
+
+export async function shopeeSyncOrders(env, deps = {}) {
+  const status = await shopeeConnectionStatus(env);
+  if (!status.connected && !deps.accessToken) {
+    return { error: "Conta da Shopee ainda não ligada." };
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const from = now - 14 * 24 * 60 * 60;
+  const orderSns = new Set();
+  for (const orderStatus of ["READY_TO_SHIP", "PROCESSED", "SHIPPED",
+      "TO_CONFIRM_RECEIVE", "COMPLETED", "INVOICE_PENDING", "CANCELLED"]) {
+    const data = shopeeResponse(await shopeeFetch(env, "/api/v2/order/get_order_list", {
+      query: {
+        time_range_field: "create_time", time_from: from, time_to: now,
+        page_size: 50, order_status: orderStatus,
+      },
+    }, deps));
+    for (const entry of data.order_list || []) {
+      if (entry.order_sn) orderSns.add(String(entry.order_sn));
+    }
+  }
+  let processed = 0;
+  const sns = [...orderSns].slice(0, 200);
+  for (let i = 0; i < sns.length; i += 50) {
+    const batch = sns.slice(i, i + 50);
+    const detail = shopeeResponse(await shopeeFetch(env, "/api/v2/order/get_order_detail", {
+      query: {
+        order_sn_list: batch.join(","),
+        response_optional_fields: "item_list,buyer_username,total_amount",
+      },
+    }, deps));
+    for (const order of detail.order_list || []) {
+      await processMarketplaceOrder(env, "shopee", normalizeShopeeOrder(order), deps);
+      processed++;
+    }
+  }
+  return { ok: true, processed };
+}
+
+export async function verifyShopeePush(env, url, rawBody, signature) {
+  const cfg = shopeeConfig(env);
+  if (!cfg.configured || !signature) return false;
+  const expected = await shopeeSign(cfg.partnerKey, url + "|" + rawBody);
+  return expected === String(signature).trim().toLowerCase();
+}
+
+export async function processShopeePush(env, body, deps = {}) {
+  await ensureAnunciosTables(env);
+  const data = (body && body.data) || {};
+  const orderSn = clean(data.ordersn || data.order_sn, 80);
+  const eventId = "shopee:" + clean(body && body.code, 20) + ":" +
+    (orderSn || clean(body && body.timestamp, 30));
+  await env.DB.prepare(
+    `INSERT OR IGNORE INTO marketplace_events
+     (id, channel, topic, resource, status, detail, created_at)
+     VALUES (?, 'shopee', ?, ?, 'recebido', '', ?)`
+  ).bind(eventId, clean(body && body.code, 20), orderSn, nowIso()).run();
+  if (!orderSn) return { ignored: "sem_pedido" };
+  const detail = shopeeResponse(await shopeeFetch(env, "/api/v2/order/get_order_detail", {
+    query: {
+      order_sn_list: orderSn,
+      response_optional_fields: "item_list,buyer_username,total_amount",
+    },
+  }, deps));
+  const order = (detail.order_list || [])[0];
+  if (!order) return { ignored: "pedido_nao_encontrado" };
+  const result = await processMarketplaceOrder(env, "shopee", normalizeShopeeOrder(order), deps);
+  await env.DB.prepare(
+    "UPDATE marketplace_events SET status = 'processado', processed_at = ? WHERE id = ?"
+  ).bind(nowIso(), eventId).run();
+  return result;
+}
+
+/* ================= Amazon SP-API (oficial) =================
+   Aplicação privada de vendedor Professional: credenciais LWA +
+   refresh token + seller_id só em variáveis do Cloudflare; access
+   token (1h) criptografado no D1 (linha id=3). Sem credenciais, a
+   tela mostra ligação pendente e o popup funciona assistido.
+   Pedidos por reconciliação (Orders API) no botão Conferir pedidos. */
+
+export function amazonConfig(env) {
+  const clientId = String((env && env.AMAZON_LWA_CLIENT_ID) || "").trim();
+  const clientSecret = String((env && env.AMAZON_LWA_CLIENT_SECRET) || "").trim();
+  const refreshToken = String((env && env.AMAZON_REFRESH_TOKEN) || "").trim();
+  const sellerId = String((env && env.AMAZON_SELLER_ID) || "").trim();
+  const marketplaceId = String((env && env.AMAZON_MARKETPLACE_ID) || "").trim() ||
+    "A2Q3Y263D00KWC"; // Amazon Brasil
+  const apiHost = String((env && env.AMAZON_SP_API_HOST) || "").trim().replace(/\/$/, "") ||
+    "https://sellingpartnerapi-na.amazon.com";
+  return { clientId, clientSecret, refreshToken, sellerId, marketplaceId, apiHost,
+    configured: !!(clientId && clientSecret && refreshToken && sellerId) };
+}
+
+export async function amazonConnectionStatus(env) {
+  const cfg = amazonConfig(env);
+  let row = null;
+  try {
+    await ensureAnunciosTables(env);
+    row = await env.DB.prepare(
+      "SELECT seller_id, status, last_error, connected_at FROM marketplace_connection WHERE id = 3"
+    ).first();
+  } catch {}
+  return {
+    configured: cfg.configured,
+    connected: cfg.configured,
+    sellerId: cfg.configured ? cfg.sellerId : "",
+    nickname: "",
+    status: cfg.configured ? "ligado_credenciais" : "pendente_configuracao",
+    lastError: (row && row.last_error) || "",
+    connectedAt: (row && row.connected_at) || "",
+    marketplaceId: cfg.marketplaceId,
+    webhookUrl: "",
+  };
+}
+
+async function amazonAccessToken(env, deps = {}) {
+  await ensureAnunciosTables(env);
+  const cfg = amazonConfig(env);
+  if (!cfg.configured) {
+    throw new Error("Amazon ainda não configurada no servidor (faltam AMAZON_LWA_CLIENT_ID, AMAZON_LWA_CLIENT_SECRET, AMAZON_REFRESH_TOKEN e AMAZON_SELLER_ID no Cloudflare).");
+  }
+  if (deps.accessToken) return deps.accessToken;
+  const row = await env.DB.prepare(
+    "SELECT * FROM marketplace_connection WHERE id = 3"
+  ).first();
+  if (row && row.access_token_enc && row.token_expires_at &&
+      new Date(row.token_expires_at).getTime() > Date.now() + 5 * 60 * 1000) {
+    try { return await decryptSecret(env, row.access_token_enc); } catch {}
+  }
+  const fetchImpl = deps.fetchImpl || fetch;
+  const res = await fetchImpl("https://api.amazon.com/auth/o2/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token", refresh_token: cfg.refreshToken,
+      client_id: cfg.clientId, client_secret: cfg.clientSecret,
+    }).toString(),
+    signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    const msg = "Amazon não aceitou as credenciais: " +
+      clean(data.error_description || data.error || res.status, 200);
+    await env.DB.prepare(
+      `INSERT INTO marketplace_connection
+       (id, channel, seller_id, status, last_error, updated_at)
+       VALUES (3, 'amazon', ?, 'erro', ?, ?)
+       ON CONFLICT(id) DO UPDATE SET channel = 'amazon',
+         seller_id = excluded.seller_id, status = 'erro',
+         last_error = excluded.last_error, updated_at = excluded.updated_at`
+    ).bind(cfg.sellerId, msg, nowIso()).run().catch(() => {});
+    throw new Error(msg);
+  }
+  const now = nowIso();
+  const expires = new Date(Date.now() + (Number(data.expires_in) || 3600) * 1000).toISOString();
+  await env.DB.prepare(
+    `INSERT INTO marketplace_connection
+     (id, channel, seller_id, nickname, access_token_enc, refresh_token_enc,
+      token_expires_at, scope, status, last_error, refresh_claim, connected_at, updated_at)
+     VALUES (3, 'amazon', ?, '', ?, '', ?, '', 'conectado', '', '', ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       channel = 'amazon', seller_id = excluded.seller_id,
+       access_token_enc = excluded.access_token_enc,
+       token_expires_at = excluded.token_expires_at,
+       status = 'conectado', last_error = '',
+       connected_at = CASE WHEN marketplace_connection.connected_at = ''
+         THEN excluded.connected_at ELSE marketplace_connection.connected_at END,
+       updated_at = excluded.updated_at`
+  ).bind(cfg.sellerId, await encryptSecret(env, data.access_token), expires, now, now).run();
+  return data.access_token;
+}
+
+async function amazonFetch(env, path, options = {}, deps = {}) {
+  const cfg = amazonConfig(env);
+  const fetchImpl = deps.fetchImpl || fetch;
+  const token = await amazonAccessToken(env, deps);
+  const url = new URL(cfg.apiHost + path);
+  for (const [k, v] of Object.entries(options.query || {})) {
+    if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+  }
+  const res = await fetchImpl(url.toString(), {
+    method: options.method || "GET",
+    headers: {
+      "x-amz-access-token": token, Accept: "application/json",
+      ...(options.body ? { "Content-Type": "application/json" } : {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const first = data.errors && data.errors[0];
+    const err = new Error("Amazon recusou: " +
+      clean((first && (first.message || first.code)) || res.status, 300));
+    err.status = res.status; err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+export function buildAmazonPayload(product, data, photos, marketplaceId) {
+  const mp = marketplaceId || "A2Q3Y263D00KWC";
+  const attr = (value, extra = {}) => [{ value, marketplace_id: mp, ...extra }];
+  const attributes = {
+    item_name: attr(clean(data.title, 250), { language_tag: "pt_BR" }),
+    brand: attr(clean(data.brand, 80)),
+    manufacturer: attr(clean(data.brand, 80)),
+    model_number: attr(clean(data.model, 80)),
+    part_number: attr(clean(data.model, 80)),
+    product_description: attr(cleanText(data.description, 6000), { language_tag: "pt_BR" }),
+    condition_type: attr(data.condition === "used" ? "used_good" : "new_new"),
+    purchasable_offer: [{
+      marketplace_id: mp, currency: "BRL",
+      our_price: [{ schedule: [{ value_with_tax: money(data.price) }] }],
+    }],
+    fulfillment_availability: [{
+      fulfillment_channel_code: "DEFAULT",
+      quantity: Math.max(0, Math.trunc(Number(product.stock))),
+    }],
+    item_package_weight: [{ value: Math.max(0.01, Number(data.weight) || 0.5),
+      unit: "kilograms", marketplace_id: mp }],
+    item_package_dimensions: [{
+      length: { value: Math.max(1, Number(data.length) || 1), unit: "centimeters" },
+      width: { value: Math.max(1, Number(data.width) || 1), unit: "centimeters" },
+      height: { value: Math.max(1, Number(data.height) || 1), unit: "centimeters" },
+      marketplace_id: mp,
+    }],
+  };
+  const image = (photos || []).find((p) => p.publicUrl);
+  if (image) {
+    attributes.main_product_image_locator = [{
+      media_location: image.publicUrl, marketplace_id: mp,
+    }];
+  }
+  if (data.gtin && !data.gtin_exempt) {
+    attributes.externally_assigned_product_identifier = [{
+      type: "ean", value: clean(data.gtin, 20), marketplace_id: mp,
+    }];
+  }
+  for (const [k, v] of Object.entries(data.attributes || {})) {
+    const key = clean(k, 80).toLowerCase();
+    if (key && v && !attributes[key]) attributes[key] = attr(String(v));
+  }
+  return {
+    productType: clean(data.category_id, 80).toUpperCase(),
+    requirements: "LISTING",
+    attributes,
+  };
+}
+
+const amazonSku = (product, data) => {
+  const raw = clean((data && data.external_id) || product.id, 80);
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(raw) ? raw : product.id;
+};
+
+export async function amazonPublishOrUpdate(env, productId, rawData, deps = {}) {
+  await ensureAnunciosTables(env);
+  const product = await getProduct(env, productId);
+  if (!product) return { error: "produto_nao_encontrado" };
+  const saved = await saveListingDraft(env, productId, "amazon", rawData);
+  if (saved.error) return saved;
+  const data = saved.data;
+  const photos = await productPhotos(env, product);
+  const errors = validateListingData(product, "amazon", data, photos);
+  if (errors.length) return { error: errors.join(" "), errors };
+  const cfg = amazonConfig(env);
+  const existing = await getListing(env, productId, "amazon");
+  const sku = amazonSku(product, { external_id: (existing && existing.external_id) || data.external_id });
+  try {
+    if (!cfg.configured && !deps.accessToken) {
+      throw new Error("Amazon ainda não configurada no servidor. O rascunho ficou guardado; configure as credenciais ou publique pelo modo assistido.");
+    }
+    const result = await amazonFetch(env,
+      "/listings/2021-08-01/items/" + encodeURIComponent(cfg.sellerId || deps.sellerId || "") +
+      "/" + encodeURIComponent(sku), {
+        method: "PUT",
+        query: { marketplaceIds: cfg.marketplaceId },
+        body: buildAmazonPayload(product, data, photos, cfg.marketplaceId),
+      }, deps);
+    const issues = Array.isArray(result.issues) ? result.issues : [];
+    const hard = issues.filter((i) => String(i.severity || "").toUpperCase() === "ERROR");
+    if (result.status === "INVALID" || hard.length) {
+      const msg = "Amazon recusou a oferta: " +
+        hard.map((i) => clean(i.message || i.code, 180)).filter(Boolean).join(" · ");
+      await setListingFields(env, productId, "amazon", {
+        external_id: sku, last_error: clean(msg, 400),
+      });
+      return { error: msg };
+    }
+    await setListingFields(env, productId, "amazon", {
+      external_id: sku, status: "publicado",
+      price: money(data.price), title: clean(data.title, 200),
+      published_at: (existing && existing.published_at) || nowIso(),
+      pause_reason: "",
+      last_error: issues.length
+        ? "Amazon aceitou com avisos: " + issues.map((i) => clean(i.message || i.code, 140)).join(" · ")
+        : "",
+    });
+    return {
+      ok: true,
+      warning: issues.length ? "Oferta enviada à Amazon com avisos — confira no Seller Central." : "",
+      listing: listingShape(await getListing(env, productId, "amazon")),
+    };
+  } catch (err) {
+    await setListingFields(env, productId, "amazon", {
+      last_error: clean(err.message, 400),
+    }).catch(() => {});
+    return { error: clean(err.message, 500) };
+  }
+}
+
+async function amazonSetQuantity(env, sku, quantity, deps = {}) {
+  const cfg = amazonConfig(env);
+  return amazonFetch(env,
+    "/listings/2021-08-01/items/" + encodeURIComponent(cfg.sellerId || deps.sellerId || "") +
+    "/" + encodeURIComponent(sku), {
+      method: "PATCH",
+      query: { marketplaceIds: cfg.marketplaceId },
+      body: {
+        productType: "PRODUCT",
+        patches: [{
+          op: "replace", path: "/attributes/fulfillment_availability",
+          value: [{ fulfillment_channel_code: "DEFAULT", quantity }],
+        }],
+      },
+    }, deps);
+}
+
+export async function amazonSetStatus(env, productId, action, deps = {}) {
+  await ensureAnunciosTables(env);
+  const existing = await getListing(env, productId, "amazon");
+  if (!existing || !existing.external_id) {
+    return { error: "Este produto ainda não tem oferta automática na Amazon. Use Publicar ou guarde o link no modo assistido." };
+  }
+  const cfg = amazonConfig(env);
+  try {
+    if (action === "pausar") {
+      await amazonSetQuantity(env, existing.external_id, 0, deps);
+      await setListingFields(env, productId, "amazon", {
+        status: "pausado", pause_reason: "manual", last_error: "",
+      });
+    } else if (action === "reativar") {
+      const product = await getProduct(env, productId);
+      if (!product || !(Number(product.stock) > 0)) return { error: "Estoque zerado: reponha antes de reativar." };
+      await amazonSetQuantity(env, existing.external_id,
+        Math.trunc(Number(product.stock)), deps);
+      await setListingFields(env, productId, "amazon", {
+        status: "publicado", pause_reason: "", last_error: "",
+      });
+    } else if (action === "encerrar") {
+      await amazonFetch(env,
+        "/listings/2021-08-01/items/" + encodeURIComponent(cfg.sellerId || deps.sellerId || "") +
+        "/" + encodeURIComponent(existing.external_id), {
+          method: "DELETE", query: { marketplaceIds: cfg.marketplaceId },
+        }, deps);
+      await setListingFields(env, productId, "amazon", {
+        status: "encerrado", pause_reason: "", last_error: "",
+      });
+    } else return { error: "acao_invalida" };
+    return { ok: true, listing: listingShape(await getListing(env, productId, "amazon")) };
+  } catch (err) {
+    await setListingFields(env, productId, "amazon", { last_error: clean(err.message, 400) }).catch(() => {});
+    return { error: clean(err.message, 500) };
+  }
+}
+
+export async function amazonListExisting(env, deps = {}) {
+  const cfg = amazonConfig(env);
+  if (!cfg.configured && !deps.accessToken) {
+    return { error: "Amazon ainda não configurada no servidor." };
+  }
+  const data = await amazonFetch(env,
+    "/listings/2021-08-01/items/" + encodeURIComponent(cfg.sellerId || deps.sellerId || ""), {
+      query: {
+        marketplaceIds: cfg.marketplaceId, pageSize: 20,
+        includedData: "summaries,offers,fulfillmentAvailability",
+      },
+    }, deps);
+  const { results: linked } = await env.DB.prepare(
+    "SELECT product_id, external_id FROM marketplace_listings WHERE channel = 'amazon' AND external_id <> ''"
+  ).all();
+  const linkedMap = new Map((linked || []).map((l) => [l.external_id, l.product_id]));
+  return {
+    items: (data.items || []).map((item) => {
+      const summary = (item.summaries || [])[0] || {};
+      const offer = (item.offers || [])[0] || {};
+      const availability = (item.fulfillmentAvailability || [])[0] || {};
+      return {
+        id: String(item.sku || ""), title: clean(summary.itemName, 160),
+        asin: clean(summary.asin, 20), status: clean(summary.status, 40),
+        price: money(offer.price && offer.price.amount),
+        available_quantity: Number(availability.quantity || 0),
+        seller_sku: String(item.sku || ""),
+        linked_product_id: linkedMap.get(String(item.sku || "")) || "",
+      };
+    }).filter((i) => i.id),
+  };
+}
+
+export async function amazonLinkExisting(env, productId, externalId, deps = {}) {
+  await ensureAnunciosTables(env);
+  const product = await getProduct(env, productId);
+  if (!product) return { error: "produto_nao_encontrado" };
+  const sku = clean(externalId, 80);
+  if (!sku) return { error: "SKU da Amazon inválido." };
+  const cfg = amazonConfig(env);
+  const item = await amazonFetch(env,
+    "/listings/2021-08-01/items/" + encodeURIComponent(cfg.sellerId || deps.sellerId || "") +
+    "/" + encodeURIComponent(sku), {
+      query: { marketplaceIds: cfg.marketplaceId,
+        includedData: "summaries,offers,fulfillmentAvailability" },
+    }, deps);
+  const summary = (item.summaries || [])[0] || {};
+  const existing = await getListing(env, productId, "amazon");
+  if (!existing) {
+    await saveListingDraft(env, productId, "amazon",
+      defaultListingData(product, "amazon", null));
+  }
+  const saved = await saveListingDraft(env, productId, "amazon", {
+    ...defaultListingData(product, "amazon", await getListing(env, productId, "amazon")),
+    external_id: sku,
+  });
+  if (saved.error) return saved;
+  await setListingFields(env, productId, "amazon", {
+    external_id: sku, status: "publicado",
+    title: clean(summary.itemName, 200) || product.name,
+    url: summary.asin ? "https://www.amazon.com.br/dp/" + clean(summary.asin, 20) : "",
+    published_at: nowIso(), last_error: "",
+  });
+  return { ok: true, listing: listingShape(await getListing(env, productId, "amazon")) };
+}
+
+export async function syncAmazonStock(env, productIds, deps = {}) {
+  try {
+    await ensureAnunciosTables(env);
+    const cfg = amazonConfig(env);
+    if (!cfg.configured && !deps.accessToken) return { skipped: true };
+    let sql = `SELECT l.*, p.stock FROM marketplace_listings l
+      JOIN products p ON p.id = l.product_id
+      WHERE l.channel = 'amazon' AND l.external_id <> ''
+        AND l.status IN ('publicado', 'pausado')`;
+    const binds = [];
+    if (Array.isArray(productIds) && productIds.length) {
+      sql += " AND l.product_id IN (" + productIds.map(() => "?").join(",") + ")";
+      binds.push(...productIds);
+    }
+    const { results } = await env.DB.prepare(sql).bind(...binds).all();
+    for (const listing of results || []) {
+      const stock = Math.max(0, Math.trunc(Number(listing.stock)));
+      // Pausa manual dele nunca é desfeita sozinha.
+      if (listing.status === "pausado" && listing.pause_reason === "manual") continue;
+      try {
+        await amazonSetQuantity(env, listing.external_id, stock, deps);
+        if (stock <= 0 && listing.status === "publicado") {
+          await setListingFields(env, listing.product_id, "amazon", {
+            status: "pausado", pause_reason: "estoque", last_error: "",
+          });
+        } else if (stock > 0 && listing.status === "pausado" &&
+                   listing.pause_reason === "estoque") {
+          await setListingFields(env, listing.product_id, "amazon", {
+            status: "publicado", pause_reason: "", last_error: "",
+          });
+        }
+      } catch (err) {
+        await setListingFields(env, listing.product_id, "amazon", {
+          last_error: "Sincronizar estoque: " + clean(err.message, 300),
+        }).catch(() => {});
+      }
+    }
+    return { ok: true, total: (results || []).length };
+  } catch (err) {
+    console.error("anuncios: sincronizar estoque Amazon falhou", err);
+    return { error: clean(err.message, 240) };
+  }
+}
+
+export async function amazonSyncOrders(env, deps = {}) {
+  const cfg = amazonConfig(env);
+  if (!cfg.configured && !deps.accessToken) {
+    return { error: "Amazon ainda não configurada no servidor." };
+  }
+  const createdAfter = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+  const createdBefore = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+  let nextToken = "";
+  let processed = 0;
+  for (let page = 0; page < 3; page++) {
+    const data = await amazonFetch(env, "/orders/v0/orders", {
+      query: nextToken ? { NextToken: nextToken } : {
+        MarketplaceIds: cfg.marketplaceId,
+        CreatedAfter: createdAfter, CreatedBefore: createdBefore,
+        OrderStatuses: "Pending,Unshipped,PartiallyShipped,Shipped,Canceled",
+        MaxResultsPerPage: 50,
+      },
+    }, deps);
+    const payload = data.payload || {};
+    for (const order of payload.Orders || []) {
+      const itemsData = await amazonFetch(env,
+        "/orders/v0/orders/" + encodeURIComponent(order.AmazonOrderId) + "/orderItems",
+        {}, deps);
+      const rawItems = ((itemsData.payload || {}).OrderItems || []).map((item) => {
+        const qty = Math.max(1, Math.trunc(Number(item.QuantityOrdered) || 1));
+        const amount = Number(item.ItemPrice && item.ItemPrice.Amount) || 0;
+        return {
+          external_id: clean(item.SellerSKU, 80),
+          sku: clean(item.SellerSKU, 80),
+          qty, name: clean(item.Title, 160),
+          price: qty ? money(amount / qty) : money(amount),
+        };
+      });
+      const status = clean(order.OrderStatus, 40);
+      await processMarketplaceOrder(env, "amazon", {
+        id: String(order.AmazonOrderId || ""),
+        paid: ["Unshipped", "PartiallyShipped", "Shipped"].includes(status),
+        cancelled: status === "Canceled",
+        rawStatus: status,
+        total: money(order.OrderTotal && order.OrderTotal.Amount),
+        cliente: { nome: clean(order.BuyerInfo && order.BuyerInfo.BuyerName, 120) },
+        createdAt: clean(order.PurchaseDate, 40),
+        items: rawItems,
+      }, deps);
+      processed++;
+    }
+    nextToken = payload.NextToken || "";
+    if (!nextToken) break;
+  }
+  return { ok: true, processed };
+}
+
+export async function amazonTestConnection(env, deps = {}) {
+  const data = await amazonFetch(env, "/sellers/v1/marketplaceParticipations", {}, deps);
+  const participations = data.payload || [];
+  const br = participations.find((p) =>
+    p.marketplace && p.marketplace.id === amazonConfig(env).marketplaceId);
+  return { ok: true, brasil: !!br, marketplaces: participations.length };
+}
+
+export async function shopeeTestConnection(env, deps = {}) {
+  const data = shopeeResponse(await shopeeFetch(env, "/api/v2/shop/get_shop_info", {}, deps));
+  return { ok: true, shopName: clean(data.shop_name, 120), region: clean(data.region, 20) };
+}
+
+/* Sincroniza estoque do painel para todos os canais automáticos
+   ligados. Cada um falha sozinho sem derrubar os outros nem o
+   fluxo principal (venda, edição de produto, comprovante). */
+export async function syncMarketplaceStock(env, productIds, deps = {}) {
+  const results = await Promise.allSettled([
+    syncMlStock(env, productIds, deps),
+    syncShopeeStock(env, productIds, deps),
+    syncAmazonStock(env, productIds, deps),
+  ]);
+  return { ok: true, results: results.map((r) => r.status) };
 }
