@@ -22,6 +22,17 @@ de pedido.
 *Tela de demonstração com dados fictícios. Nenhum anúncio real foi
 publicado para esta documentação.*
 
+## 🛠️ Ferramentas
+- Cloudflare
+- APIs de marketplaces (Mercado Livre, Shopee e Amazon, como integração opcional)
+- 13 e-commerces como canais de anúncio
+- GitHub
+
+## 💻 Linguagens usadas
+- JavaScript
+- SQL
+- JSON
+
 ## O desenho final
 
 - **Uma caixinha por vez** (comportamento de radio, visual de
@@ -61,7 +72,6 @@ publicado para esta documentação.*
 > dezembro de 2026 nas páginas oficiais/ajuda de cada canal e servem
 > para montar o **preço separado de cada canal**. Antes de anunciar,
 > confira a tabela vigente dentro da sua conta de vendedor.
-
 
 ## Dos dois jeitos: assistido pronto e o que falta para interligar
 
